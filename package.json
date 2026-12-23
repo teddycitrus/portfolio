@@ -1,40 +1,25 @@
 {
-  "name": "celestial-navigator-portfolio",
+  "name": "portfolio",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
+  "license": "MIT",
+  "author": "teddycitrus",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.0",
-    "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource/cinzel": "^5.3.0",
-    "@fontsource/commit-mono": "^5.3.0",
-    "@fontsource/noto-sans-runic": "^5.3.0",
-    "@react-three/drei": "^9.114.0",
-    "@react-three/fiber": "^8.17.10",
-    "@react-three/postprocessing": "^2.19.1",
-    "@vercel/analytics": "^1.6.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-icons": "^5.7.0",
-    "three": "^0.169.0",
-    "zustand": "^4.5.5"
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "bake": "node tools/bake/index.ts",
+    "test": "node tools/walk.ts",
+    "shots": "node tools/shot.ts",
+    "measure": "node tools/measure.ts"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
-    "@types/react": "^18.3.11",
-    "@types/react-dom": "^18.3.0",
-    "@types/three": "^0.169.0",
-    "@vitejs/plugin-react": "^4.3.2",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.47",
-    "tailwindcss": "^3.4.13",
-    "typescript": "^5.6.2",
-    "vite": "^5.4.8"
+    "@types/node": "^26.6.12",
+    "earcut": "^3.3.0",
+    "meshoptimizer": "^1.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   }
 }

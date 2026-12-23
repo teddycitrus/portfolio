@@ -1,17 +1,45 @@
 # Agent notes
 
-- Dev server: `npm run dev` (port 5173). On Windows, killing the shell can leave the Vite node process alive and holding the port; find it with `netstat -ano | grep 5173` and `taskkill //PID <pid> //F`, otherwise you keep getting stale CSS.
-- Typecheck: `npx tsc --noEmit -p tsconfig.json`. Build: `npm run build` (not bare `vite build`: `tsc -b` regenerates the gitignored `vite.config.js` that Vite actually reads, so config edits only take effect through it).
-- Content lives only in `src/data/content.json`; do not hardcode copy in components.
-- Shared contracts: `src/state/useAppStore.ts` (modes and actions), `src/state/runtime.ts` (per-frame mutable state, never React state), `src/state/timing.ts` (transition timeline shared by the camera controller and the DOM veil).
-- In dev the store is exposed as `window.__app`.
-- Visual checks: `.shots/` (gitignored) holds a headless Chrome harness. `node .shots/shot.mjs <desktop|mobile> <scenario>` writes `.shots/out/<device>-<scenario>.jpg`; run one scenario per invocation, since software WebGL is slow. `node .shots/probe.mjs "<js>"` evaluates in the page. Devices: `desktop`, `mobile` (390x844), `se` (375x667), `small` (320x640), `land` (844x390), `tablet` (820x1180), `tabland` (1180x820); shot.mjs presses a key to launch and waits out the arrival. Swiftshader is slow enough that screen flights need `beaconlong` or `beaconxl` to settle. `node .shots/measure.mjs <w> <h> "<js>"` launches on a touch device and evaluates once the HUD is up (for checking widths and overlaps).
-- Headless shots: pass `URL="http://localhost:5173/?quality=high"` (SwiftShader otherwise gets the no-3D reader). `?quality=` is honored strictly: neither the loader frame check nor the runtime governor changes a forced tier. shot.mjs and measure.mjs freeze the loader's CSS hyperspace, since software compositing starves on it and the app never starts. If Vite says "Port 5173 is in use" with nothing listening, run `npx vite --port 5173 --strictPort`.
-- Real-GPU shots: `GPU=1` makes shot.mjs use D3D11 instead of SwiftShader. SwiftShader hides NaN and negative-colour bugs, so check any shader or post change with `GPU=1` before shipping. Never add postprocessing's `HueSaturation` after tone mapping: it pushes dark pixels below 0, and on D3D they render as white blotches over planets, nebula and frame.
-- Quality at runtime: `Governor` in `src/scenes/Effects.tsx` slides the pixel ratio between `DPR_TOP` and a per-tier floor, and steps high to low (remembered) only in orbit, so the recompile never lands mid-dive. `node .shots/governor.mjs "?quality=high" 75` samples tier and pixel ratio.
-- Responsive switches live in `src/ui/primitives.tsx`: `useNarrow` (sheet), `useShort` (max-height 500px), `usePanelView` (DOM panel instead of in-world screens).
-- The planet surface is a lazy chunk (`src/scenes/planet/loadSurface.ts`). Code outside `src/scenes/planet` may statically import only `surfaceState.ts`, `loadSurface.ts` and `LazySurface.tsx` from that folder, or the split collapses back into the main bundle (check `npm run build` lists a `PlanetSurfaceScene-*.js` chunk).
-- `public/og.jpg` is a 1200x630 capture of the overworld (`node .shots/og.mjs`); regenerate it when the scene or HUD changes.
-- Figure of me at the camp: geometry in `src/scenes/planet/sites/figure.ts`, assembly in `Camp.tsx`, refs are photos the user supplied. `node .shots/fig.mjs <tag> [views]` renders a turntable contact sheet (`front,three,side,back,head,headthree,headside,wide`) from `.shots/figure.html`.
-- Dive check: `NOVEIL=1 node .shots/divefilm.mjs <desktop|mobile> <planet> [ms]` films the travel on a fake clock (16 ms per frame); the veil runs on real timers, so hide it to judge the camera.
-- Shaders must be safe on Metal (Safari and every Mac browser), where undefined math gives NaN and bloom smears each NaN pixel into a black box: never pow() a base that can be negative (square by hand, or clamp the base to >= 0, including 1.0 - dot(...) which can round below 0), never normalize() a vector that can be zero, never atan(0, 0). Windows Chrome (ANGLE on D3D) and the headless SwiftShader harness hide these bugs.
+Read `MISTAKES.md` before trying a new approach or feature, and add to it whenever something fails, gets rejected or turns out slower or uglier than hoped.
+
+## Commands
+
+- `npm run dev` serves the site on port 5173. On Windows, killing the shell can leave the Vite node process holding the port: find it with `netstat -ano | grep 5173` and stop that one.
+- `npm run check` typechecks, `npm run build` typechecks and builds, `npm test` walks through the site in headless Chrome as 16 kinds of visitor. `node tools/walk.ts phone back` runs only these, and `SEED=5 node tools/walk.ts chance` sends another one who does things at random.
+- `npm run bake` models every world and writes `src/world.bin`. Run it after any change in `tools/bake` or `src/layout.ts`, and commit the file with the change.
+- `npm run shots -- space proj-iris --size 390x844 --dpr 3 --mobile` photographs the running site; `node tools/preview.ts about` photographs one world or landmark without the site.
+- `npm run measure` measures the built site on the real graphics card. `npm run build` first.
+- `node tools/audio/live.mjs` plays the score in Chrome for four minutes and checks it: timing, loudness, leaks, sleeping. `node tools/audio/render.mjs` writes it to WAV files and `python -I tools/audio/analyse.py` measures those (needs numpy and scipy). Run them after any change in `src/audio`.
+- Every browser tool uses Direct3D 11 through the real card. `GPU=swiftshader` is a second opinion only: it hides NaN and colour bugs.
+
+## Rules
+
+- No runtime dependencies, no image textures, no audio files. A new one needs a measured reason.
+- All words live in `src/content.json`; `tools/page.ts` writes them into the page at build time. No copy in scripts.
+- Nothing is created, compiled or downloaded in flight. Everything is on the graphics card before the first flight. Code that runs for every item of every frame makes no arrays, vectors or closures of its own.
+- Every body holds something to read, the opening screen offers `explore` and `read` side by side, and there is always a name or a panel on the screen.
+- One look: `src/gl/look.ts` holds the constants, `tools/bake/palette.ts` the colours, `tools/bake/GUIDE.md` the modelling rules. A new landmark is modelled on references and looked at from every side.
+- One hint at a time, no captions that repeat a title, nothing that frames the view except the boat at the bottom edge.
+- Music is slow and soft: no drums, no noise beds, no sustained drone.
+- Shaders must be safe on Metal: never `pow()` a base that can be negative, never `normalize()` a vector that can be zero, never `atan(0, 0)`, no unrolled noise loops.
+- Budgets at 1440x900 and 1.5 pixels per point on an integrated card: 600 KB in all, 3.5 ms of GPU and 1 ms of script a frame, no frame over 20 ms on a trip, no long task after the first click.
+
+## Where things are
+
+| Path | What it does |
+|---|---|
+| `src/main.ts` | the loop, the state (`gate`, `launch`, `fly`, with or without the sheet), links, what the pointer hits, names in the world |
+| `src/flight.ts`, `src/input.ts` | how the boat flies, by hand and by itself; mouse, finger and keys |
+| `src/stage.ts`, `src/gl/` | the world on screen: file format, renderer, shaders, movement, the ring of projects |
+| `src/page.ts`, `src/style.css` | the sheet with all the words, the panel with a copy of one stop, names, hints |
+| `src/audio/` | the score and the effects, all worked out in the browser |
+| `src/layout.ts` | where every place is on wide and on tall screens, its air, the ring |
+| `tools/bake/worlds/` | one file per world, one folder of landmarks each |
+
+In development `window.site` exposes the camera, the flight, the stage and the state.
+
+## Adding a stop
+
+1. Add it to its world in `src/content.json` with a new id and one of the kinds in `tools/page.ts`.
+2. Model its landmark in `tools/bake/worlds/<place>/`, check it with `node tools/preview.ts <file>`, and add its parts and a stop with the same id to `tools/bake/worlds/<place>.ts`.
+3. `npm run bake`, look at it with `npm run shots -- <id>` on a wide and a tall screen, then `npm test`.

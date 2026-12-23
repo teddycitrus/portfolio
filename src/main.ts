@@ -1,0 +1,591 @@
+// Starts the site and runs it: one loop, one state, no scenes to switch.
+import { type Score, createScore } from './audio/index.ts';
+import { type Flight, TUNING, createFlight } from './flight.ts';
+import { createInput } from './input.ts';
+import { PLACES, type PlaceId, offRing, placeOf } from './layout.ts';
+import { type Vec3, DEG, clamp, copy, dist, dot, ease, lerp, norm, rotate, smooth, sub, unrotate, v3 } from './math.ts';
+import { createPage } from './page.ts';
+import { Stage, type StopAt } from './stage.ts';
+
+const canvas = document.getElementById('view') as HTMLCanvasElement;
+const root = document.documentElement;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const coarse = matchMedia('(pointer: coarse)');
+
+/** Where the opening picture is taken from, on the way in. */
+const AFAR = 620;
+/** Speed through empty space while the worlds are still loading; the dust repeats every WRAP units. */
+const CRUISE = 420;
+const WRAP = 420;
+const ARRIVE = 2.4;
+/** The worlds on the ring keep still while the visitor is this close to their way. */
+const ROOM = 30;
+/** Where the visitor arrives: far enough out for the outer worlds to be on the screen. Tall ones have an arrangement of their own. */
+const home: Vec3 = [0, 0, 0];
+let tall = false;
+/** Half the height of the picture at distance 1. Tall screens look at more of it, or landmarks would not fit the width. */
+let wide = 1;
+const settle = (): void => {
+  const [w, h] = [innerWidth, innerHeight];
+  tall = w < h * 0.9;
+  wide = Math.tan(30 * DEG) * clamp((0.62 * h) / w, 1, 1.5);
+  const need = ((tall ? 165 : 335) * h) / w / wide;
+  home[2] = Math.max(0, need - (tall ? 285 : 360));
+};
+settle();
+
+let stage: Stage | null = null;
+let flight: Flight | null = null;
+let score: Score | null = null;
+let state: 'gate' | 'launch' | 'fly' = 'gate';
+/** the sheet with all the words is open; the world goes on behind it */
+let reading = false;
+/** the stop whose panel is open, and the one the boat is taking the visitor to */
+let docked: StopAt | null = null;
+let going: StopAt | null = null;
+/** where the visitor was when the panel opened, and the number of the last stop that was, -1 before the first */
+const berth: Vec3 = [0, 0, 0];
+let seen = -1;
+/** the place the visitor is at, if any */
+let here: PlaceId | '' = '';
+/** asked for before the boat could go */
+let wish: string | null = null;
+let focusNext = false;
+/** closed by hand here: do not open it again until the visitor has moved on */
+let shut: StopAt | null = null;
+/** the visitor has been flying by hand since the last trip, and for how long they have rested now */
+let steered = false;
+let rested = 0;
+
+/* ---------- the way in ---------- */
+
+const way = { left: AFAR, speed: 0, from: 0, v0: 0, t: -1 };
+let since = 0;
+
+const start = (): void => {
+  if (state !== 'gate') return;
+  state = 'launch';
+  since = 0;
+  root.classList.remove('gate');
+  page.attend();
+  score ??= createScore(!page.loud, still);
+  score.start();
+  score.sfx('launch');
+  // the few pictures there are arrive while the boat does
+  for (const s of page.stops) page.warm(s.id);
+};
+
+/** Is there nothing on the move, so that a late frame is not seen? */
+const still = (): boolean => state === 'gate' || reading || (state === 'fly' && !flight?.busy);
+
+/** Moves the launch along; true once the visitor has arrived. */
+const launch = (dt: number): boolean => {
+  if (way.t < 0) {
+    if (!flight) {
+      // nothing to arrive at yet: keep going through the dust
+      way.speed += (CRUISE - way.speed) * ease(dt, 0.4);
+      way.left -= way.speed * dt;
+      while (way.left < AFAR) way.left += WRAP;
+      return false;
+    }
+    [way.t, way.from, way.v0] = [0, way.left, way.speed];
+    if (wish) visit(wish, focusNext);
+  }
+  way.t += dt;
+  const t = Math.min(1, way.t / ARRIVE);
+  const before = way.left;
+  way.left = calm.matches ? 0 : (1 + 2 * t) * (1 - t) ** 2 * way.from - t * (1 - t) ** 2 * ARRIVE * way.v0;
+  way.speed = (before - way.left) / dt;
+  return t >= 1 || calm.matches;
+};
+
+/* ---------- places ---------- */
+
+const stopAt = (id: string): StopAt | undefined => stage?.stops.find((s) => s.id === page.find(id)?.id);
+
+/** Takes the visitor to a stop, or to the first stop of a place; an empty name is the view they arrived at. */
+const visit = (id: string, focus = false): void => {
+  if (!flight || state === 'gate') {
+    wish = id;
+    focusNext = focus;
+    return;
+  }
+  const s = id ? stopAt(id) : undefined;
+  if (id && !s) return;
+  if (s && docked === s) return page.show(s.id, focus);
+  if (s && going === s) return;
+  undock();
+  shut = null;
+  steered = false;
+  focusNext = focus;
+  going = s ?? null;
+  if (s) score?.sfx('travel');
+  else note(null);
+  flight.goTo(s ?? { id: '', pos: [...home], dir: v3(0, 0, -1) }, { instant: calm.matches });
+};
+
+const dock = (s: StopAt): void => {
+  docked = s;
+  going = null;
+  steered = false;
+  // the panel opens a moment before the boat has come to rest
+  copy(berth, flight!.target?.pos ?? flight!.pos);
+  seen = stage!.stops.indexOf(s);
+  page.show(s.id, focusNext);
+  focusNext = false;
+  score?.sfx('dock');
+  note(s.id);
+};
+const undock = (): void => {
+  if (!docked) return;
+  shut = docked;
+  docked = null;
+  page.show(null);
+  score?.sfx('undock');
+};
+/** Puts the panel away and stays, for a look round. */
+const close = (): void => {
+  undock();
+  note(null);
+};
+
+/** On to the next stop, or back to the one before; a place the visitor has flown to by hand comes first. */
+const turnPage = (by: number): void => {
+  if (!stage?.ready || state !== 'fly') return;
+  const { stops } = stage;
+  const now = going ?? docked;
+  if (!now && here && stops[seen]?.place !== here) return visit(here);
+  // out in the open the tour goes on where it was left, and begins again after the last stop
+  if (!now && !here) return void (by > 0 && visit(stops[(seen + 1) % stops.length].id));
+  const i = (now ? stops.indexOf(now) : seen) + by;
+  if (i < 0) {
+    visit('');
+    seen = -1;
+  } else if (i < stops.length) visit(stops[i].id);
+};
+
+/* ---------- address bar ---------- */
+
+const parse = (): { read: boolean; id: string | null } => {
+  const [a = '', b] = location.hash.replace(/^#\/?/, '').split('/');
+  if (a === 'read') return { read: true, id: b && page.known.has(b) ? b : null };
+  return { read: false, id: b && page.known.has(b) ? b : page.known.has(a) ? a : null };
+};
+const address = (id: string | null, open: boolean): string => {
+  if (open) return id ? `#/read/${id}` : '#/read';
+  const s = id ? page.known.get(id) : undefined;
+  return !s ? location.pathname + location.search : s.id === s.place ? `#/${s.id}` : `#/${s.place}/${s.id}`;
+};
+let noted: { place: string | null; read: boolean } = { place: null, read: false };
+/** Keeps the address and the title in step. A new place is a new step back, a new stop is not. */
+const note = (id: string | null): void => {
+  const place = id ? page.known.get(id)!.place : null;
+  const url = address(id, reading);
+  if (noted.place !== place || noted.read !== reading) history.pushState(null, '', url);
+  else history.replaceState(null, '', url);
+  noted = { place, read: reading };
+  page.title(id, reading);
+};
+window.addEventListener('popstate', () => {
+  const r = parse();
+  noted = { place: r.id ? page.known.get(r.id)!.place : null, read: r.read };
+  page.title(r.id, r.read);
+  if (r.read) return reading ? page.scroll(r.id, false) : read(true, r.id);
+  const was = reading;
+  if (was) read(false);
+  // the place is already noted, so arriving there adds no step; closing the sheet leaves the visitor where they are
+  if (r.id || !was) visit(r.id ?? '');
+});
+
+/* ---------- reading ---------- */
+
+const read = (open: boolean, id: string | null = null): void => {
+  reading = open;
+  input.release();
+  page.read(open, id);
+};
+
+const page = createPage({
+  go: (id, focus) => {
+    if (!stage || reading) {
+      page.scroll(id || null, true);
+      return;
+    }
+    score?.sfx('select');
+    visit(id, focus);
+    start();
+  },
+  near: () => {
+    if (state === 'fly') score?.sfx('hover');
+  },
+  // the cross leads back out to where everything is in view
+  close: () => visit(''),
+  read: (open) => {
+    // whoever puts the sheet away with a click has seen enough of the opening screen
+    start();
+    read(open, open ? (docked?.id ?? null) : null);
+    note(docked?.id ?? null);
+  },
+  sound: (on) => score?.setMuted(!on),
+  duck: (on) => score?.duck(on),
+});
+
+const input = createInput(canvas, {
+  active: () => state === 'fly' && !reading,
+  tap: (x, y) => {
+    const hit = pick(x, y);
+    if (hit && hit === docked?.id) return;
+    if (hit) {
+      score?.sfx('select');
+      return visit(hit);
+    }
+    if (docked) return close();
+    // the second half of a double click must not call off the trip
+    if (going || !flight || calm.matches) return;
+    shut = null;
+    flight.glide(ray(x, y));
+  },
+  step: turnPage,
+});
+document.getElementById('gate')!.addEventListener('click', (e) => {
+  start();
+  if ((e.target as Element).id === 'skim') {
+    read(true);
+    note(null);
+  }
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (reading && stage) {
+      read(false);
+      note(docked?.id ?? null);
+    } else if (state === 'fly') visit('');
+    return;
+  }
+  // any plain key starts
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key);
+  if (state === 'gate' && !reading && stage && plain && !document.activeElement?.matches('a, button')) start();
+});
+
+/* ---------- the loop ---------- */
+
+const cam = { pos: v3(), quat: [0, 0, 0, 1] as [number, number, number, number], fov: 60 * DEG, shiftX: 0, shiftY: 0 };
+const pose = { bank: 0, swayX: 0, swayY: 0, aboard: 0, low: 0 };
+const vel: Vec3 = [0, 0, 0];
+const spot: Vec3 = [0, 0, 0];
+const ahead: Vec3 = [0, 0, -1];
+let last = 0;
+let raf = 0;
+let clock = 0;
+let beat = 0;
+let odd = false;
+
+const frame = (now: number): void => {
+  raf = 0;
+  if (!stage || document.hidden) return;
+  raf = requestAnimationFrame(frame);
+  // only the edges of the world show behind the sheet: every other picture will do
+  if (reading && (odd = !odd)) return;
+  const dt = clamp((now - last) / 1000, 0.001, 0.05);
+  govern(now - last);
+  last = now;
+  clock += dt;
+  since += dt;
+
+  if (flight) {
+    input.update(dt, (2 * Math.tan(cam.fov / 2)) / innerHeight);
+    if (state === 'fly' || (state === 'launch' && flight.target)) flight.step(dt, input.controls);
+    for (let i = 0; i < 4; i += 1) cam.quat[i] = flight.quat[i];
+    copy(vel, flight.vel);
+    [pose.bank, pose.swayX, pose.swayY] = [flight.bank, flight.swayX, flight.swayY];
+  }
+  copy(cam.pos, flight?.pos ?? home);
+  if (state === 'gate') {
+    way.left = AFAR + 14 * Math.sin(clock * 0.12);
+    vel[2] = -3;
+  } else if (state === 'launch') {
+    if (launch(dt)) {
+      state = 'fly';
+      way.left = way.speed = 0;
+      score?.sfx('arrive');
+    }
+    vel[2] -= way.speed;
+  }
+  cam.pos[2] += way.left;
+  pose.aboard += ((state === 'gate' ? 0 : 1) - pose.aboard) * ease(dt, 0.3) * smooth(0.2, 0.7, since);
+  pose.low = tall ? 0.3 : 0;
+
+  if (state !== 'gate') travel(dt);
+  else stage.orbit(dt, calm.matches ? 'halt' : 'on');
+  look(dt);
+  // moving parts read the page's own clock, as the music does, so the metronome keeps time with it
+  stage.render(cam, vel, pose, smooth(130, 380, way.speed), now / 1000, dt);
+  if (!reading) label();
+  if ((beat += dt) > 0.1) {
+    beat = 0;
+    score?.update(weights, flight?.speed ?? 0);
+  }
+};
+/** how much of the music belongs to each place */
+const weights = { about: 0, experience: 0, projects: 0, awards: 0, contact: 0 };
+
+/** Opens and closes the panel as the boat comes and goes. */
+const travel = (dt: number): void => {
+  if (!flight || !stage) return;
+  here = '';
+  let nearest = 1;
+  for (const p of PLACES) {
+    const near = dist(flight.pos, p.pos) / (p.radius * 1.6 + 50);
+    if (near < nearest) [nearest, here] = [near, p.id];
+    weights[p.id] = 0;
+  }
+  if (here) weights[here] = 1 - smooth(0.72, 1, nearest);
+  round(dt);
+  if (going) {
+    if (flight.target !== going) going = null;
+    else if (flight.progress > 0.9 && stage.there(going)) dock(going);
+  }
+  if (docked && !flight.target && dist(flight.pos, berth) > 6) close();
+  if (shut && dist(flight.pos, berth) > 12) shut = null;
+  hints(dt);
+
+  // flying up to something and coming to rest in front of it opens it; looking round from there does not
+  steered ||= input.controls.ahead !== 0 || input.controls.side !== 0;
+  rested = steered && !docked && !going && !flight.busy && flight.speed < 0.05 && !input.dragging ? rested + dt : 0;
+  if (rested > 0.4 && state === 'fly') {
+    rotate(ahead, [0, 0, -1], flight.quat);
+    for (const s of stage.stops) {
+      const d = sub(spot, s.look, flight.pos);
+      const l = Math.hypot(d[0], d[1], d[2]);
+      if (s === shut || l > s.far * 1.45 || dot(d, ahead) < 0.86 * l || !stage.clear(flight.pos, s.look, s.place)) continue;
+      dock(s);
+      break;
+    }
+  }
+  const i = docked ? stage.stops.indexOf(docked) + 1 : 0;
+  stage.aim = going ? going.look : (stage.stops[i]?.look ?? null);
+};
+
+/** Keeps the worlds on the ring going, out of the visitor's way, and in their place when one of them is visited. */
+const middle = placeOf('projects').pos;
+const round = (dt: number): void => {
+  if (!flight || !stage) return;
+  const s = going ?? (flight.target === docked ? docked : null);
+  if (offRing(sub(spot, flight.pos, middle)) < ROOM || (flight.busy && flight.among)) stage.orbit(dt, 'halt');
+  else if (s?.turn !== undefined) stage.orbit(dt, s.turn, calm.matches);
+  else stage.orbit(dt, calm.matches || (here === 'projects' && !going) ? 'halt' : 'on');
+};
+
+/** Keeps the thing the visitor came for in the free part of the screen. */
+const centre = { x: 0, y: 0 };
+const look = (dt: number): void => {
+  const free = page.free();
+  const [w, h] = [innerWidth, innerHeight];
+  const k = calm.matches ? 1 : ease(dt, 0.16);
+  const x = (free.x + free.w / 2) / w - 0.5;
+  const y = 0.5 - (free.y + free.h / 2) / h;
+  // the opening is seen through a long lens that fits every world in under the name, and opens up on the way
+  const open = state === 'gate' ? 0 : smooth(0, 1.5, since);
+  const long = tall ? Math.max((190 * h) / w, 420) / (AFAR + home[2] + 285) : clamp((0.375 * h) / w, 0.333, 0.85) * (1050 / (1050 + home[2]));
+  cam.shiftX += (x * 2 - cam.shiftX) * k;
+  cam.shiftY += (lerp(tall ? -0.4 : -0.32, y * 2, open) - cam.shiftY) * k;
+  cam.fov = 2 * Math.atan(lerp(long, wide, open)) + (flight?.lens ?? 0) + 10 * DEG * smooth(100, 400, way.speed);
+  centre.x = w * (0.5 + cam.shiftX / 2);
+  centre.y = h * (0.5 - cam.shiftY / 2);
+};
+
+/* ---------- names in the world ---------- */
+
+const at: Vec3 = [0, 0, 0];
+let under: string | null = null;
+const label = (): void => {
+  if (!stage) return;
+  const { r } = stage;
+  point();
+  const free = state === 'fly' && !docked && !going && stage.ready;
+  const [w, h] = [innerWidth, innerHeight];
+  let named = false;
+  /** Hangs a name over a spot in the world. */
+  const hang = (id: string, p: Vec3, up: number, own: string, wanted: boolean): void => {
+    let on = false;
+    if (wanted) {
+      const q = r.project(at, p);
+      const top = q[1] - (up / dist(cam.pos, p) / Math.tan(cam.fov / 2)) * (h / 2) - 10;
+      on = q[2] > 0 && q[0] > 20 && q[0] < w - 20 && q[1] > 0 && top < h - 40 && stage!.clear(cam.pos, p, own);
+      if (on) {
+        named = true;
+        return page.tag(id, q[0], Math.max(96, top), true);
+      }
+    }
+    // what has no name showing gets one when it is pointed at
+    if (id === under && id !== docked?.id && input.pointer) page.tag(id, input.pointer.x, input.pointer.y - 16, true, true);
+    else page.tag(id);
+  };
+  for (const p of PLACES) hang(p.id, p.pos, p.top, p.id, free && here !== p.id);
+  for (const s of stage.stops) hang(s.id, s.look, s.far * 0.44, s.place, free && here === s.place);
+  if (free && !named) beacon();
+};
+/** Nothing in view has a name: the nearest thing that has one is told at the edge of the screen on its side. */
+const beacon = (): void => {
+  rotate(ahead, [0, 0, -1], cam.quat);
+  let most = -2;
+  let id = '';
+  const see = (name: string, p: Vec3): void => {
+    const o = sub(spot, p, cam.pos);
+    const straight = dot(o, ahead) / Math.hypot(o[0], o[1], o[2]);
+    if (straight <= most) return;
+    [most, id] = [straight, name];
+    copy(at, o);
+  };
+  for (const p of PLACES) if (p.id !== here) see(p.id, p.pos);
+  for (const s of stage!.stops) if (s.place === here) see(s.id, s.look);
+  const [right, up, back] = unrotate(at, at, cam.quat);
+  // what is behind the visitor is to one side, not above
+  const down = -up * (back > 0 ? 0.2 : 1);
+  const [w, h] = [innerWidth / 2 - 14, page.free().h / 2 - 96];
+  const out = Math.min(w / (Math.abs(right) + 1e-6), h / (Math.abs(down) + 1e-6));
+  page.tag(id, innerWidth / 2 + right * out, page.free().h / 2 + 24 + down * out, true, false, Math.atan2(down, right));
+};
+
+/** Unit direction from the eye through a point of the screen. */
+const ray = (x: number, y: number): Vec3 => {
+  const f = Math.tan(cam.fov / 2) / (innerHeight / 2);
+  return norm(v3(), rotate(v3(), [(x - centre.x) * f, (centre.y - y) * f, -1], cam.quat));
+};
+/** What is under a point of the screen: a landmark of the place the visitor is at, a project, or a place from afar. */
+const pick = (x: number, y: number): string | null => {
+  if (!stage?.ready || state !== 'fly') return null;
+  const d = ray(x, y);
+  let best = Infinity;
+  let hit: { id: string; pos: Vec3; own: string } | null = null;
+  const ball = (id: string, pos: Vec3, r: number, own: string): void => {
+    const o = sub(spot, pos, cam.pos);
+    const t = dot(o, d);
+    if (t < 0 || t - r > best) return;
+    if (Math.hypot(o[0] - d[0] * t, o[1] - d[1] * t, o[2] - d[2] * t) < r) [best, hit] = [t - r, { id, pos, own }];
+  };
+  for (const s of stage.stops) if (s.place === here || s.place === 'projects') ball(s.id, s.look, s.far * 0.36, s.place);
+  for (const p of PLACES) if (p.id !== here && p.id !== 'projects') ball(p.id, p.pos, p.radius, p.id);
+  if (!hit) return null;
+  const { id, pos, own } = hit as { id: string; pos: Vec3; own: string };
+  return stage.clear(cam.pos, pos, own) ? id : null;
+};
+
+/** Finds out what a click would go to. */
+const point = (): void => {
+  const p = input.pointer;
+  const id = p && !coarse.matches && !input.dragging ? pick(p.x, p.y) : null;
+  canvas.classList.toggle('dragging', input.dragging);
+  if (id === under) return;
+  under = id;
+  canvas.classList.toggle('over', !!id && id !== docked?.id);
+  page.light(id);
+  if (id && id !== docked?.id) score?.sfx('hover');
+};
+
+/* ---------- one hint at a time ---------- */
+
+const HINTS: { fine: string; touch: string | null; done: () => boolean; left: number }[] = [
+  { fine: 'click something to go there', touch: 'tap something to go there', done: () => seen >= 0 || !!going, left: 30 },
+  { fine: 'drag to look around', touch: 'drag to look around', done: () => input.looked > 0.3, left: 9 },
+  { fine: 'W A S D to fly', touch: 'pinch to fly', done: () => input.flown > 0.6, left: 9 },
+];
+/** Tells what else can be done, until it has been done or read. */
+const hints = (dt: number): void => {
+  const h = HINTS.find((x) => x.left > 0 && !x.done());
+  const now = h && state === 'fly' && !reading && !docked && !going;
+  if (now) h.left -= dt;
+  page.hint(now ? (coarse.matches ? h.touch : h.fine) : null);
+};
+
+/* ---------- picture size ---------- */
+
+const STEPS = [1.5, 1.25, 1, 0.8, 0.65];
+let step = 0;
+let slow = 0;
+let count = 0;
+let best = 1000 / 60;
+const resize = (): void => {
+  stage?.r.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, STEPS[step] * (coarse.matches ? 1.35 : 1)));
+};
+/** Draws fewer pixels when frames keep coming late, and stays there. */
+const govern = (ms: number): void => {
+  if (ms > 100 || state === 'gate' || reading) return;
+  best = Math.max(6.9, Math.min(best, ms * 0.1 + best * 0.9));
+  if (ms > Math.max(20, best * 1.6)) slow += 1;
+  if ((count += 1) < 45) return;
+  if (slow > 15 && step < STEPS.length - 1) {
+    step += 1;
+    resize();
+  }
+  slow = count = 0;
+};
+window.addEventListener('resize', () => {
+  resize();
+  const was = tall;
+  settle();
+  if (!flight || (was === tall && state !== 'gate')) return;
+  // everything has moved: the visitor goes along with the stop they are at
+  chart();
+  const s = docked ?? going;
+  if (s) flight.goTo(s, { instant: true });
+});
+/** Puts the worlds where they suit the screen, and the visitor where they arrive. */
+const chart = (): void => {
+  stage!.arrange(tall);
+  flight = createFlight(stage!.hulls, { shy: stage!.ring, tuning: { margin: TUNING.margin + home[2] } });
+  // a trip planned for nothing, so that the first real one finds the code compiled
+  flight.goTo(stage!.stops[0]);
+  flight.place(home, [0, 0, -1]);
+};
+
+const wake = (): void => {
+  if (raf || !stage) return;
+  last = performance.now();
+  raf = requestAnimationFrame(frame);
+};
+document.addEventListener('visibilitychange', wake);
+
+/* ---------- go ---------- */
+
+const boot = async (): Promise<void> => {
+  // the opening screen is painted before the graphics card is woken up, which takes a while
+  await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  // so does waking the sound card, which goes on in the background from here
+  score = createScore(!page.loud, still);
+  try {
+    stage = new Stage(canvas);
+    resize();
+    await stage.open();
+  } catch {
+    // no WebGL 2 here: the words are still all there
+    stage = null;
+    page.plain();
+    return page.scroll(parse().id, false);
+  }
+  wake();
+  root.classList.add('sky');
+  performance.mark('sky');
+  await stage.loaded;
+  performance.mark('worlds');
+  chart();
+};
+
+if (import.meta.env.DEV) Object.assign(window, { site: { cam, way, input, visit, pick, get stage() { return stage; }, get flight() { return flight; }, get state() { return state; }, get docked() { return docked?.id; }, get here() { return here; }, get under() { return under; } } });
+
+const first = parse();
+if (first.read) {
+  read(true, first.id);
+  noted = { place: first.id ? page.known.get(first.id)!.place : null, read: true };
+  page.title(null, true);
+} else wish = first.id;
+void boot();
+if (!/^(localhost|127\.|192\.168\.)/.test(location.hostname)) {
+  // page views without cookies, on the deployed site only
+  addEventListener('load', () => {
+    const s = document.createElement('script');
+    s.src = '/_vercel/insights/script.js';
+    s.defer = true;
+    document.head.append(s);
+  });
+}

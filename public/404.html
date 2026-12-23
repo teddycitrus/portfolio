@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#05070d" />
+    <meta name="theme-color" content="#24377a" />
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
@@ -13,70 +13,60 @@
       body {
         margin: 0;
         height: 100%;
-        background: #05070d;
-        color: #e9eef7;
-        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
       }
       body {
         display: grid;
         place-items: center;
-        overflow: hidden;
+        color: #fff8e8;
+        font: 500 17px/1.5 Jost, 'Century Gothic', Futura, system-ui, sans-serif;
         background:
-          radial-gradient(1px 1px at 12% 18%, #fff8, transparent),
-          radial-gradient(1px 1px at 72% 12%, #fff6, transparent),
-          radial-gradient(1.5px 1.5px at 38% 64%, #fff7, transparent),
-          radial-gradient(1px 1px at 86% 58%, #fff5, transparent),
-          radial-gradient(1px 1px at 22% 82%, #fff6, transparent),
-          radial-gradient(1.5px 1.5px at 62% 86%, #fff5, transparent),
-          radial-gradient(1px 1px at 92% 30%, #fff7, transparent),
-          radial-gradient(ellipse 60% 50% at 50% 45%, #0f1424 0%, #05070d 75%);
+          radial-gradient(1.5px 1.5px at 12% 18%, #e9ecff, transparent),
+          radial-gradient(1.5px 1.5px at 72% 12%, #e9ecff, transparent),
+          radial-gradient(2px 2px at 38% 74%, #e9ecff, transparent),
+          radial-gradient(1.5px 1.5px at 86% 58%, #e9ecff, transparent),
+          radial-gradient(1.5px 1.5px at 22% 82%, #e9ecff, transparent),
+          radial-gradient(2px 2px at 62% 86%, #e9ecff, transparent),
+          radial-gradient(1.5px 1.5px at 92% 30%, #ffe3b8, transparent),
+          linear-gradient(112deg, #2c3f7b 0%, #1f2d63 55%, #182050 100%);
       }
       main {
+        display: grid;
+        justify-items: center;
+        gap: 26px;
         padding: 24px;
         text-align: center;
       }
-      .code {
-        margin: 0;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 13px;
-        letter-spacing: 0.3em;
-        color: #a9dcff;
-        text-shadow: 0 0 10px rgba(110, 200, 255, 0.5);
+      img {
+        width: min(220px, 46vw);
       }
       h1 {
-        margin: 14px 0 28px;
-        font-size: clamp(28px, 6vw, 44px);
-        font-weight: 800;
+        margin: 0;
+        font-size: clamp(34px, 7vw, 64px);
+        font-weight: 500;
+        line-height: 1.05;
         letter-spacing: -0.02em;
       }
       a {
-        display: inline-flex;
-        align-items: center;
-        height: 44px;
-        padding: 0 20px;
-        border-radius: 999px;
-        background: #e9eef7;
-        color: #05070d;
-        font-weight: 600;
-        font-size: 15px;
+        padding: 0 16px;
+        line-height: 42px;
+        color: #1b1535;
         text-decoration: none;
-        transition: transform 150ms ease-out, background-color 150ms ease-out;
+        background: #fff8e8;
+        border: 1.5px solid #1b1535;
+        border-radius: 3px;
       }
       a:hover {
-        background: #ffffff;
-      }
-      a:active {
-        transform: scale(0.97);
+        background: #ffe3a8;
       }
       a:focus-visible {
-        outline: 2px solid #a9dcff;
-        outline-offset: 3px;
+        outline: 2.5px solid #e4572e;
+        outline-offset: 2px;
       }
     </style>
   </head>
   <body>
     <main>
-      <p class="code">404</p>
+      <img src="/favicon.svg" alt="" />
       <h1>Nothing out here</h1>
       <a href="/">Back to the ship</a>
     </main>
