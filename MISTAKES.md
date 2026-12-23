@@ -43,6 +43,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Links under the text.** On a laptop they fell below the edge of the panel. Rule: links come right after the picture.
 - **Separators after each fact.** On a narrow card the line ended in a dangling slash. Rule: put the slash before, and clip the one that starts a line.
 - **Labels in the way.** They hid the house, the hint covered the flag and a world was cut off on arrival. Rule: look at every screen shape before calling a layout done.
+- **Scrolling to what was already in view.** Read, pressed at Tempo, opened the sheet 59 px down and cut the name off at its top. Rule: scroll only to what does not show whole without it.
 - **State that starts at NaN or at zero.** Labels flashed in the corner and the camera jumped on the first frame. Rule: give every smoothed value a real first value.
 - **Copying an object with its getters.** The site kept reading the values of the first moment. Rule: `Object.assign` onto the object that owns them.
 - **Two names for one array.** The boat was added to the list of worlds in the file as well. Rule: copy before adding.

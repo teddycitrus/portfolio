@@ -221,7 +221,9 @@ export const createPage = (on: On) => {
     stopVideo();
     if (!open) return;
     greet();
-    scroll(id, false);
+    words.scrollTop = 0;
+    // what shows whole from the top is left there, with the name over it
+    if (id && get(id).getBoundingClientRect().bottom > words.getBoundingClientRect().bottom) scroll(id, false);
     // so that the arrow keys and the space bar scroll it
     words.focus({ preventScroll: true });
   };

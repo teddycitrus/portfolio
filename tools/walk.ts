@@ -366,6 +366,12 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('and the panel is back where it was', await p.eval(`${open('proj-iris')} && ${seen('#panel h3')}`));
     const again = await colours(p);
     is('with the world round it', again > 25 && (await p.eval(seen('#view'))), again);
+    await click(p, '#nav a[href="#experience"]');
+    await until(p, open('job-tempo'));
+    await click(p, '#mode');
+    await until(p, seen('#words'), 800);
+    const [off, whole] = await p.eval("(() => { const w = document.getElementById('words'), a = w.getBoundingClientRect(), b = document.getElementById('job-tempo').getBoundingClientRect(); return [w.scrollTop, b.top > a.top && b.bottom < a.bottom]; })()");
+    is('what shows whole from the top is left there, with the name over it', off === 0 && whole, [off, whole]);
   }],
   skim: [{}, '', async (p) => {
     is('the sky appears', await until(p, has('sky')));
