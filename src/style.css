@@ -135,7 +135,7 @@ h3:focus-visible {
   visibility: visible;
 }
 #name {
-  font-size: clamp(46px, 10vw, 128px);
+  font-size: clamp(46px, min(10vw, 18vh), 128px);
   font-weight: 500;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -850,15 +850,25 @@ h2 {
     font-size: 25px;
   }
   #hint {
-    top: calc(var(--top) + 60px);
-    bottom: auto;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
   }
 }
+/* a phone on its side: the panel stands at the right, as on a wide screen */
 @media (max-height: 480px) and (min-width: 600px) {
+  #gate {
+    padding-bottom: 44vh;
+  }
   #panel {
+    --low: initial;
     max-height: calc(100dvh - 76px);
     width: min(400px, 46vw);
+    margin-right: 0;
     padding-top: 18px;
+  }
+}
+@media (max-height: 480px) and (min-width: 600px) and (max-width: 760px) {
+  #panel {
+    max-height: calc(100dvh - 124px);
   }
 }
 

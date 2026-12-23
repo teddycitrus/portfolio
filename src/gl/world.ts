@@ -419,9 +419,14 @@ export const unpack = async (raw: Uint8Array, pause: () => Promise<void> = breat
   return { chunks, verts, strokes, index: write.index, blobs, head: head as unknown as Record<string, unknown> };
 };
 
-export const loadWorld = async (url: string): Promise<WorldFile> => {
-  const res = await fetch(url);
+const receive = async (coming: Promise<Response>): Promise<ArrayBuffer> => {
+  const res = await coming;
   if (!res.ok || !res.body) throw new Error(`world: ${res.status}`);
-  const raw = await new Response(res.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
-  return unpack(new Uint8Array(raw));
+  return new Response(res.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+};
+/** Fetches the file, twice if the connection breaks off. */
+export const loadWorld = async (url: string): Promise<WorldFile> => {
+  const coming = window.world ?? fetch(url);
+  window.world = undefined;
+  return unpack(new Uint8Array(await receive(coming).catch(() => receive(fetch(url)))));
 };

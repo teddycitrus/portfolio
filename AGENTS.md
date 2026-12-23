@@ -5,12 +5,12 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 ## Commands
 
 - `npm run dev` serves the site on port 5173. On Windows, killing the shell can leave the Vite node process holding the port: find it with `netstat -ano | grep 5173` and stop that one.
-- `npm run check` typechecks, `npm run build` typechecks and builds, `npm test` walks through the site in headless Chrome as 16 kinds of visitor. `node tools/walk.ts phone back` runs only these, and `SEED=5 node tools/walk.ts chance` sends another one who does things at random.
+- `npm run check` typechecks, `npm run build` typechecks and builds, `npm test` walks through the site in headless Chrome the way different visitors would. `node tools/walk.ts phone back` runs only these, and `SEED=5 node tools/walk.ts chance` sends another one who does things at random.
 - `npm run bake` models every world and writes `src/world.bin`. Run it after any change in `tools/bake` or `src/layout.ts`, and commit the file with the change.
 - `npm run shots -- space proj-iris --size 390x844 --dpr 3 --mobile` photographs the running site; `node tools/preview.ts about` photographs one world or landmark without the site.
 - `npm run measure` measures the built site on the real graphics card. `npm run build` first.
 - `node tools/audio/live.mjs` plays the score in Chrome for four minutes and checks it: timing, loudness, leaks, sleeping. `node tools/audio/render.mjs` writes it to WAV files and `python -I tools/audio/analyse.py` measures those (needs numpy and scipy). Run them after any change in `src/audio`.
-- Every browser tool uses Direct3D 11 through the real card. `GPU=swiftshader` is a second opinion only: it hides NaN and colour bugs.
+- Every browser tool draws on the real card, through Direct3D 11. With `GPU=swiftshader` the site shows only its words, as on any machine without a graphics card.
 
 ## Rules
 
@@ -21,6 +21,7 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 - One look: `src/gl/look.ts` holds the constants, `tools/bake/palette.ts` the colours, `tools/bake/GUIDE.md` the modelling rules. A new landmark is modelled on references and looked at from every side.
 - One hint at a time, no captions that repeat a title, nothing that frames the view except the boat at the bottom edge.
 - Music is slow and soft: no drums, no noise beds, no sustained drone.
+- A drawing pass sets all the state it depends on, and never counts on what the one before left behind.
 - Shaders must be safe on Metal: never `pow()` a base that can be negative, never `normalize()` a vector that can be zero, never `atan(0, 0)`, no unrolled noise loops.
 - Budgets at 1440x900 and 1.5 pixels per point on an integrated card: 600 KB in all, 3.5 ms of GPU and 1 ms of script a frame, no frame over 20 ms on a trip, no long task after the first click.
 
@@ -42,4 +43,4 @@ In development `window.site` exposes the camera, the flight, the stage and the s
 
 1. Add it to its world in `src/content.json` with a new id and one of the kinds in `tools/page.ts`.
 2. Model its landmark in `tools/bake/worlds/<place>/`, check it with `node tools/preview.ts <file>`, and add its parts and a stop with the same id to `tools/bake/worlds/<place>.ts`.
-3. `npm run bake`, look at it with `npm run shots -- <id>` on a wide and a tall screen, then `npm test`.
+3. `npm run bake`, look at it with `npm run shots -- <id>` on a wide screen, on a phone (`--size 390x664 --mobile`) and on one held sideways, then `npm test`.

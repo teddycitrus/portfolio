@@ -20,7 +20,7 @@ const WRAP = 420;
 const ARRIVE = 2.4;
 /** The worlds on the ring keep still while the visitor is this close to their way. */
 const ROOM = 30;
-/** Where the visitor arrives: far enough out for the outer worlds to be on the screen. Tall ones have an arrangement of their own. */
+/** Where the visitor arrives: far enough out for every world and its name to be on the screen. Tall ones have an arrangement of their own. */
 const home: Vec3 = [0, 0, 0];
 let tall = false;
 /** Half the height of the picture at distance 1. Tall screens look at more of it, or landmarks would not fit the width. */
@@ -29,8 +29,12 @@ const settle = (): void => {
   const [w, h] = [innerWidth, innerHeight];
   tall = w < h * 0.9;
   wide = Math.tan(30 * DEG) * clamp((0.62 * h) / w, 1, 1.5);
-  const need = ((tall ? 165 : 335) * h) / w / wide;
-  home[2] = Math.max(0, need - (tall ? 285 : 360));
+  // half the width of it all and how far off that is; how high the highest name hangs and how much further off; the
+  // pixels that buttons and menu take from the height
+  const [span, off, high, more] = tall ? [165, 285, 210, 45] : [335, 360, 120, -15];
+  const bars = w > 760 ? 192 : 252;
+  const need = Math.max((span * h) / w, (high * h) / Math.max(h - bars, 100) - more * wide) / wide;
+  home[2] = Math.max(0, need - off);
 };
 settle();
 
@@ -247,7 +251,8 @@ const input = createInput(canvas, {
   },
   step: turnPage,
 });
-document.getElementById('gate')!.addEventListener('click', (e) => {
+const gate = document.getElementById('gate')!;
+gate.addEventListener('click', (e) => {
   start();
   if ((e.target as Element).id === 'skim') {
     read(true);
@@ -388,7 +393,7 @@ const look = (dt: number): void => {
   const open = state === 'gate' ? 0 : smooth(0, 1.5, since);
   const long = tall ? Math.max((190 * h) / w, 420) / (AFAR + home[2] + 285) : clamp((0.375 * h) / w, 0.333, 0.85) * (1050 / (1050 + home[2]));
   cam.shiftX += (x * 2 - cam.shiftX) * k;
-  cam.shiftY += (lerp(tall ? -0.4 : -0.32, y * 2, open) - cam.shiftY) * k;
+  cam.shiftY += (lerp(tall || h < 480 ? -0.4 : -0.32, y * 2, open) - cam.shiftY) * k;
   cam.fov = 2 * Math.atan(lerp(long, wide, open)) + (flight?.lens ?? 0) + 10 * DEG * smooth(100, 400, way.speed);
   centre.x = w * (0.5 + cam.shiftX / 2);
   centre.y = h * (0.5 - cam.shiftY / 2);
@@ -504,21 +509,25 @@ const STEPS = [1.5, 1.25, 1, 0.8, 0.65];
 let step = 0;
 let slow = 0;
 let count = 0;
+let spent = 0;
 let best = 1000 / 60;
 const resize = (): void => {
   stage?.r.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, STEPS[step] * (coarse.matches ? 1.35 : 1)));
 };
 /** Draws fewer pixels when frames keep coming late, and stays there. */
 const govern = (ms: number): void => {
-  if (ms > 100 || state === 'gate' || reading) return;
+  if (state === 'gate' || reading) return;
   best = Math.max(6.9, Math.min(best, ms * 0.1 + best * 0.9));
   if (ms > Math.max(20, best * 1.6)) slow += 1;
-  if ((count += 1) < 45) return;
-  if (slow > 15 && step < STEPS.length - 1) {
+  count += 1;
+  spent += ms;
+  // enough frames that a hiccup does not count, but no more than a second of them where they are slow
+  if (count < 45 && (count < 6 || spent < 1000)) return;
+  if (slow > count / 3 && step < STEPS.length - 1) {
     step += 1;
     resize();
   }
-  slow = count = 0;
+  slow = count = spent = 0;
 };
 window.addEventListener('resize', () => {
   resize();
@@ -548,25 +557,32 @@ document.addEventListener('visibilitychange', wake);
 
 /* ---------- go ---------- */
 
+/** Without WebGL 2, a graphics card or the worlds, the words are still all there. They make no sound. */
+const onlyWords = (): void => {
+  stage = null;
+  state = 'gate';
+  score?.setMuted(true);
+  page.plain();
+  page.scroll(parse().id, false);
+};
+canvas.addEventListener('webglcontextrestored', () => stage?.revive().catch(onlyWords));
+
 const boot = async (): Promise<void> => {
   // the opening screen is painted before the graphics card is woken up, which takes a while
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   // so does waking the sound card, which goes on in the background from here
-  score = createScore(!page.loud, still);
+  score ??= createScore(!page.loud, still);
   try {
     stage = new Stage(canvas);
     resize();
     await stage.open();
+    wake();
+    root.classList.add('sky');
+    performance.mark('sky');
+    await stage.loaded;
   } catch {
-    // no WebGL 2 here: the words are still all there
-    stage = null;
-    page.plain();
-    return page.scroll(parse().id, false);
+    return onlyWords();
   }
-  wake();
-  root.classList.add('sky');
-  performance.mark('sky');
-  await stage.loaded;
   performance.mark('worlds');
   chart();
 };
@@ -579,6 +595,7 @@ if (first.read) {
   noted = { place: first.id ? page.known.get(first.id)!.place : null, read: true };
   page.title(null, true);
 } else wish = first.id;
+if (window.early && gate.contains(window.early)) window.early.click();
 void boot();
 if (!/^(localhost|127\.|192\.168\.)/.test(location.hostname)) {
   // page views without cookies, on the deployed site only

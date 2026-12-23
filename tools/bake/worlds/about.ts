@@ -231,11 +231,11 @@ export const model = (): Model => {
     parts,
     reach: R + 20,
     solid: TOP - 2,
-    shadow: 2048,
+    shadow: 1024,
     close: [
-      { pos: from(home, [0, 3, 0]), reach: 17, size: 2048 },
-      { pos: from(school, [0, 6, 0]), reach: 13, size: 2048 },
-      { pos: from(hill, [0, 5, 0]), reach: 12, size: 2048 },
+      { pos: from(home, [0, 3, 0]), reach: 17, size: 1024 },
+      { pos: from(school, [0, 6, 0]), reach: 13, size: 1024 },
+      { pos: from(hill, [0, 5, 0]), reach: 12, size: 1024 },
     ],
     stops: {
       'about-hello': { pos: from(home, [2.4, 2.7, 17]), look: from(home, [1.2, 3.6, 0]), up: Y },

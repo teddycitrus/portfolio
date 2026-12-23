@@ -40,7 +40,8 @@ Worth knowing:
 - A shape used many times is one part with `places`, not many copies.
 - `ink()` goes on each finished piece before it is added to the others.
 - `lines` on a part is the distance at which its strokes have faded. `reach` hides small things beyond a distance. `step` is the grid its points are rounded to; only things seen from very close need a finer one.
-- A shadow needs a step of about 0.05 to show. A close shadow square (`close` in `Model`) of 26 units and 2048 texels is right for one landmark.
+- A shadow needs a step of three texels to come out clean: 0.1 in a close square (`close` in `Model`; 26 units and 1024 texels are right for one landmark), 0.2 and more in the square for the whole body. Paint thinner steps as bands.
+- A hollow thing lit from inside casts no shadows (`shadow: 0`): its opening would throw ragged ones over its own walls.
 - Coplanar faces flicker: leave 0.03 between a plate and what it lies on, or cut the plate's outline into the surface.
 - Draw the edges that explain a form, not every edge: `ink()` on a whole tower gave 2,700 strokes and a grey smudge from afar.
 

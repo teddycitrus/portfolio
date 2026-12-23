@@ -136,6 +136,20 @@ export class Stage {
   }
   loaded: Promise<void> = new Promise(() => undefined);
 
+  /** Phones take the graphics card away from tabs in the background. Once it is back, everything goes onto it again. */
+  async revive(): Promise<void> {
+    const { r } = this;
+    r.compile();
+    const [w] = await Promise.all([loadWorld(file), r.compiled()]);
+    r.uploadStars(makeStars());
+    r.upload(w);
+    // shadows are cast where things were made and go along with them from there
+    for (const { body } of this.loads) r.carry(body, v3());
+    r.castShadows();
+    for (const l of this.loads) this.carry(l);
+    r.gone = false;
+  }
+
   /** Puts the boat's things on a body of their own that moves with the view. */
   private board(items: Item[]): void {
     this.boatBody = this.r.bodies.length;

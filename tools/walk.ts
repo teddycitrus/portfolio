@@ -63,9 +63,37 @@ const colours = async (p: Page): Promise<number> => {
     return seen.size;
   })()`);
 };
+/** Percent of the picture that is darker than it would be with nothing on the sheet of cast shadows. */
+const shaded = (p: Page): Promise<number> =>
+  p.eval(`(() => {
+    const { r } = site.stage, { gl } = r, real = r.sheet;
+    const picture = () => {
+      r.draw(site.cam);
+      const d = new Uint8Array(r.width * r.height * 4);
+      gl.readPixels(0, 0, r.width, r.height, gl.RGBA, gl.UNSIGNED_BYTE, d);
+      return d;
+    };
+    const a = picture();
+    r.sheet = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, r.sheet);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT16, 4, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, r.sheet, 0);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const b = picture();
+    r.sheet = real;
+    let dark = 0;
+    for (let i = 0; i < a.length; i += 4) if (b[i] + b[i + 1] + b[i + 2] - a[i] - a[i + 1] - a[i + 2] > 20) dark += 1;
+    return (dark / a.length) * 400;
+  })()`);
 const wheel = (p: Page, by: number): Promise<unknown> => p.mouse('mouseWheel', 500, 300, { deltaX: 0, deltaY: by });
 
-const walks: Record<string, [Record<string, unknown>, string, (p: Page) => Promise<void>]> = {
+/** What the visitor comes with; `before` runs before the page is opened, and `fails` are errors that belong to the case. */
+type How = Parameters<Browser['newPage']>[0] & { gpu?: string; script?: boolean; before?: (p: Page) => Promise<unknown>; fails?: RegExp };
+const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
   gate: [{}, '', async (p) => {
     is('the name is there before the sky', await p.eval(seen('#name')));
     is('both ways in are offered', await p.eval(`${seen('#ways button')} && ${seen('#skim')}`));
@@ -84,6 +112,13 @@ const walks: Record<string, [Record<string, unknown>, string, (p: Page) => Promi
     await sleep(200);
     is('every place has its name in view', (await p.eval(names)).length === 5, await p.eval(names));
     is('one hint shows', await until(p, seen('#hint'), 800));
+  }],
+  early: [{ before: (p: Page) => p.onNew("document.addEventListener('readystatechange', () => document.getElementById('skim').click(), { once: true })") }, '', async (p) => {
+    // the click fell when the markup was there and the program was not
+    is('a click that came before the program still starts the way in', await until(p, `!${has('gate')}`, 2000));
+    is('to the sheet, where that was asked for', await until(p, seen('#words'), 800));
+    is('and the launch ends', await until(p, arrived));
+    is('with music', !!config || (await until(p, playing, 6000)));
   }],
   hover: [{}, '', async (p) => {
     await arrive(p);
@@ -379,9 +414,33 @@ const walks: Record<string, [Record<string, unknown>, string, (p: Page) => Promi
     await click(p, '#mode');
     is('the sheet fits', await until(p, `${seen('#words')} && document.getElementById('words').scrollWidth <= document.getElementById('words').clientWidth`, 800));
   }],
+  shapes: [{}, '', async (p) => {
+    await arrive(p);
+    // phones as they are with the bars of the browser on the screen, tablets, small windows
+    for (const [width, height] of [[390, 664], [360, 640], [375, 553], [412, 732], [430, 932], [844, 390], [740, 360], [820, 1106], [1024, 690], [1280, 600], [1920, 960]]) {
+      await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await sleep(900);
+      const boxes = "[...document.querySelectorAll('#tags .on, #hint.on, #home, #nav, #tools')].map((e) => { const b = e.getBoundingClientRect(); return [e.id || e.textContent, b.left, b.top, b.right, b.bottom]; })";
+      const all: [string, number, number, number, number][] = await p.eval(boxes);
+      const met = all.flatMap((a, i) => all.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => `${a[0]} and ${b[0]}`));
+      is(`every place has a name at ${width}x${height}`, all.length >= 8, all.map((a) => a[0]));
+      is(`nothing lies on anything else at ${width}x${height}`, !met.length, met);
+      const low = await p.eval("[...document.querySelectorAll('#tags .on')].filter((e) => { const id = e.textContent.toLowerCase(), h = site.stage.hulls.find((x) => x.id === (id === 'projects' ? 'proj-bastion' : id)); return h && e.getBoundingClientRect().bottom > site.stage.r.project([0, 0, 0], h.pos)[1] - 6; }).map((e) => e.textContent)");
+      is(`every name hangs over its world at ${width}x${height}`, !low.length, low);
+      const out = await p.eval("site.stage.hulls.filter((h) => { const [x, y] = site.stage.r.project([0, 0, 0], h.pos); return x < 0 || x > innerWidth || y < 54 || y > innerHeight - 54; }).map((h) => h.id)");
+      is(`every world is in view at ${width}x${height}`, !out.length, out);
+    }
+  }],
   turn: [{}, '#/projects/proj-eureka', async (p) => {
     await arrive(p);
     is('a wide screen', await until(p, open('proj-eureka')));
+    await p.send('Emulation.setDeviceMetricsOverride', { width: 740, height: 360, deviceScaleFactor: 1, mobile: false });
+    await sleep(900);
+    const [left] = await spot(p, 'proj-eureka');
+    const box = await p.eval("(() => { const b = document.getElementById('panel').getBoundingClientRect(); return [b.left, b.top, b.bottom]; })()");
+    is('on a phone on its side the panel stands beside the project, clear of the buttons', left > 60 && left < box[0] - 60 && box[1] > 54 && box[2] < 306, [left, box]);
+    await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(500);
     const a = await pos(p);
     await p.send('Emulation.setDeviceMetricsOverride', { width: 500, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(500);
@@ -396,10 +455,47 @@ const walks: Record<string, [Record<string, unknown>, string, (p: Page) => Promi
     await p.click(500, 820);
     is('no long flight', await until(p, open('award-hackcanada'), 1500));
   }],
-  flat: [{ gpu: false }, '', async (p) => {
+  shade: [{}, '', async (p) => {
+    await arrive(p);
+    for (const [place, stop] of [['about', 'about-hello'], ['experience', 'job-tempo'], ['projects', 'proj-iris'], ['contact', 'contact-links']]) {
+      await click(p, `#nav a[href="#${place}"]`);
+      await until(p, open(stop));
+      await sleep(700);
+      const share = await shaded(p);
+      is(`things cast shadows at ${place}`, share > 0.8 && share < 20, share);
+    }
+  }],
+  dropped: [{}, '#/projects/proj-iris', async (p) => {
+    await arrive(p);
+    is('at a world that has moved since it was made', await until(p, open('proj-iris')));
+    await sleep(900);
+    const [rich, dark] = [await colours(p), await shaded(p)];
+    await p.eval("(window.card = site.stage.r.gl.getExtension('WEBGL_lose_context')).loseContext()");
+    is('the graphics card drops everything', await until(p, 'site.stage.r.gone', 1000));
+    await sleep(300);
+    await p.eval('window.card.restoreContext()');
+    is('and gets it all again', await until(p, '!site.stage.r.gone', 4000));
+    await sleep(300);
+    const [again, shade] = [await colours(p), await shaded(p)];
+    is('the picture is as it was', Math.abs(again - rich) < 12, [rich, again]);
+    is('shadows too', Math.abs(shade - dark) < 0.5, [dark, shade]);
+    is('and the visitor where they were', await p.eval(open('proj-iris')));
+  }],
+  cut: [{ before: (p: Page) => p.onNew("{ const get = window.fetch; window.fetch = (url, ...a) => (/[.]bin/.test(url) ? Promise.reject(new TypeError('cut off')) : get(url, ...a)); }") }, '', async (p) => {
+    is('the words are there when the worlds do not arrive', await until(p, `${seen('#sorry')} && ${seen('#proj-iris')}`, 5000));
+    is('and nothing is left of the way in', !(await p.eval(seen('#gate'))));
+  }],
+  torn: [{ before: (p: Page) => p.send('Network.enable').then(() => p.send('Network.setBlockedURLs', { urls: ['*main.ts*'] })), fails: /Failed to load/ }, '', async (p) => {
+    is('the words are there when the program does not arrive', await until(p, `${seen('#about-hello')} && ${seen('#proj-iris')}`, 5000));
+    is('and nothing is left of the way in', !(await p.eval(seen('#gate'))));
+  }],
+  flat: [{ gpu: 'none', fails: /WebGL/i }, '', async (p) => {
     is('the words are there without WebGL', await until(p, `${seen('#sorry')} && ${seen('#proj-iris')}`, 4000));
     is('and scroll like any page', await p.eval('(scrollTo(0, 500), scrollY === 500)'));
     is('no way back into nothing', !(await p.eval(seen('#mode'))));
+  }],
+  soft: [{ gpu: 'swiftshader', fails: /WebGL/i }, '', async (p) => {
+    is('the words are there where only the processor could draw', await until(p, `${seen('#sorry')} && ${seen('#proj-iris')}`, 4000));
   }],
   bare: [{ script: false }, '', async (p) => {
     // asked through the protocol, as the page itself runs no script
@@ -415,8 +511,8 @@ const walks: Record<string, [Record<string, unknown>, string, (p: Page) => Promi
 
 const only = process.argv.slice(2);
 const started = performance.now();
-for (const gpu of ['d3d11', 'none'] as const) {
-  const list = Object.entries(walks).filter(([name, [how]]) => (how.gpu === false) === (gpu === 'none') && (!only.length || only.includes(name)));
+for (const gpu of ['d3d11', 'none', 'swiftshader'] as const) {
+  const list = Object.entries(walks).filter(([name, [how]]) => (how.gpu ?? 'd3d11') === gpu && (!only.length || only.includes(name)));
   if (!list.length) continue;
   // a browser of its own: pages opened by other tools would take the focus away, and the boat lets go of the controls then
   const browser = await launch({ size: [1440, 900], gpu, own: true });
@@ -426,13 +522,14 @@ for (const gpu of ['d3d11', 'none'] as const) {
     const p = await browser.newPage(how);
     await p.onNew('window.__sounds = []; { const A = AudioContext; window.AudioContext = class extends A { constructor(...a) { super(...a); window.__sounds.push(this); } }; }');
     if (how.script === false) await p.send('Emulation.setScriptExecutionDisabled', { value: true });
+    if (how.before) await how.before(p);
     try {
       await p.goto(base + hash);
       await walk(p);
     } catch (e) {
       is('it runs', false, String(e));
     }
-    const errors = p.errors.filter((e: string) => !/favicon|GPU stall/.test(e) && !(how.gpu === false && /WebGL/i.test(e)));
+    const errors = p.errors.filter((e: string) => !/favicon|GPU stall/.test(e) && !how.fails?.test(e));
     is('nothing goes wrong on the page', !errors.length, errors.slice(0, 3));
     console.log(`${bad === was ? 'ok    ' : 'failed'} ${name}`);
     await p.close();

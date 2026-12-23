@@ -31,6 +31,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Tuning with one world loaded.** The edge of the system pushed the visitor back because only one place existed. Rule: test flight with every place, even as plain balls.
 - **Many small balls to keep the boat off a rock.** They left holes where they met. Rule: few large ones, then measure what sticks out.
 - **The wide arrangement on a phone.** Worlds the size of a fingernail. Rule: tall screens have positions of their own (`tall` in `src/layout.ts`).
+- **Phones at their full height.** With the bars of the browser on the screen an iPhone shows 664 points, not 844: the hint lay on two names and two worlds were under the buttons. Rule: test the sizes browsers leave, `node tools/walk.ts shapes`.
 
 ## Words and page
 
@@ -52,14 +53,17 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **React, three.js and postprocessing for a mostly fixed scene.** 1.5 MB of script. three.js alone took the same GPU time as hand-written WebGL2 with 120 KB against 3 KB and three times the CPU time. Rule: raw WebGL2, no runtime dependency without a measured reason.
 - **Unrolled noise loops on Direct3D.** Two sky shaders took 20 s each to compile and the GPU was reset. Rule: no heavy noise loops in shaders; bake offline, and time every link on D3D11.
 - **Undefined maths on Metal.** `pow()` of a negative base, `normalize()` of a zero vector and `atan(0, 0)` give NaN on Safari. Direct3D and SwiftShader hide it. Rule: clamp every base and guard every normalize.
+- **Shadows that were never drawn.** The sky is painted with the writing of depths off, and clearing obeys that switch too. The sheet of shadows stayed blank, which Chrome and Firefox take for sun everywhere and Safari for shade. The studio looked right, because it cast them before any sky. Rule: a pass sets the state it needs itself, and the site is what gets checked: `node tools/walk.ts shade` compares every place with and without the sheet.
 - **`smoothstep` with falling edges.** Undefined in GLSL, although every machine here accepts it. Rule: `fade()`.
-- **Judging visuals in SwiftShader.** It hid NaN and negative colours. Rule: check on the real card, SwiftShader is a second opinion.
+- **Judging visuals in SwiftShader.** It hid NaN and negative colours. Rule: check on the real card.
 - **Ray-traced corner shading.** Looked smudged and rendered, doubled the vertices and took 8 s to bake. Rule: two flat tones; ink and cast shadows do the grounding.
 - **Outlines and shadows at a distance.** A thin beam seen edge-on turned its shadow into a dotted line under the horizon. Rule: switch suspects off one at a time before changing anything, and widen the shadow filter with the ground a pixel covers.
 - **Fading one sky into another.** Navy mixed with peach goes through grey. Rule: move along the gradient instead of mixing two far colours.
 - **Flat shading from world positions.** 300 units from the origin the slope of a pixel drowns in rounding. Rule: pass positions counted from the eye.
 - **A shadow offset in units of depth.** It grew with the size of the body and ate fine shadows whole. Rule: measure it in texels of the shadow square.
-- **Relief lower than the shadow offset.** Low kerbs threw saw-toothed scraps of shadow. Rule: paint thin steps, model thick ones.
+- **Relief lower than the shadow offset.** Low kerbs threw saw-toothed scraps of shadow. An offset that follows the slope added dots, and a higher threshold for grazing light moved the light on every planet. Rule: paint thin steps, model thick ones.
+- **Shadow squares as large as they can be.** 84 MB in one sheet, taller than some phones allow, for shadows that looked the same at less than a third of that. Rule: start small and enlarge a square only where a picture asks for it.
+- **Cast shadows inside the geode.** Its ragged opening threw blotches over its own facets. Rule: a hollow thing lit from inside casts none.
 - **Outlines between the parts of something seen from a fixed seat.** They left lavender patches where parts touch. Rule: outline 0 on the boat, and draw the edges that matter.
 - **See-through solids.** The back faces of a bottle are inked like any outline, so glass never looks like glass. Rule: nothing transparent.
 
@@ -104,6 +108,11 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 
 - **One scene per planet behind a veil.** Every landing mounted a new scene and stalled 280 to 416 ms. Rule: one continuous world, nothing created or compiled in flight.
 - **First paint behind WebGL.** Creating the context in the first script blocked the opening screen. Rule: let the browser paint once, then wake the graphics card.
+- **A preload link for a file that `fetch()` reads.** Safari does not hand the preloaded copy over and loaded every world twice. Rule: ask for it with a line of script at the top of the page, and count requests in every engine.
+- **A click before the program was there** did nothing: on a slow connection the opening screen is up to a second early. Rule: the page keeps the first click for the program.
+- **The 3D view on a machine without a graphics card.** The processor takes half a second a frame, fewer pixels hardly help, and the context option meant to refuse such machines let them in. Rule: read the name of the driver and show the words. `node tools/walk.ts soft` checks it.
+- **Only the good day.** When the world file did not arrive the visitor flew through streaks for ever, when the program did not arrive the buttons did nothing, and when a phone took the graphics card away from a tab in the background only names over an empty sky were left. Rule: block each thing the site needs once and look at what is left. `node tools/walk.ts cut torn dropped flat soft` does.
+- **A guard that took every frame over 100 ms for a hiccup.** So the slowest cards were the ones it never helped. Rule: count time as well as frames.
 - **Storing what can be worked out.** The first world file held finished vertices, normals and outlines: 594 KB. Grid points, connections and one material per face gave the same picture in 216 KB. Rule: ship the smallest description, derive the rest, prove it with a picture difference.
 - **One giant decode function.** The browser kept recompiling it: 99 ms against 59 for the same code in small functions. Rule: keep hot loops in small functions.
 - **Planning trips on the fine grid.** Up to 40 ms, and 117 on a slow machine. A third of the samples was enough: 10 to 20 ms at worst, with no near miss in 8,800 trips. Rule: spend precision only where it is felt.
@@ -116,6 +125,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 ## Measuring and tools
 
 - **Measuring GPU time once, or in a fresh browser.** One engine read 12.4 ms, then 2.2 ms for the same scene. An idle card also runs at a low clock, and the same frame reads twice as long. Rule: compare two versions turn by turn in the same browser, and draw flat out as a cross-check.
+- **Frames drawn flat out without clearing depths.** The same switch as with the shadows: each frame was tested against the one before, most of it was skipped, and the numbers came out a third to a half too low. Rule: when a number changes for no reason, find the reason before trusting either.
 - **Believing the late frames of a slowed-down processor.** Frames of 100 ms on the phone profile looked like the site's fault. An almost empty page had them too: the slow-down itself makes them. Rule: run an empty page as a control.
 - **A probe that hooked the first WebGL context.** It caught a throwaway check and reported zero draws. Rule: follow the context that draws, and distrust a zero.
 - **Optimising the shader by eye.** Two rewrites looked cheaper and measured the same. Rule: take one pass out at a time to see where the time goes.
@@ -123,6 +133,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Comparing a peak with an average.** The check of the crossfades reported a bump that was none. Rule: mean with mean, peak with peak.
 - **Only scripted walks.** They do what the author would do, and passed while a random visitor was lost a third of the time. Rule: let chance click too.
 - **A check that changed what it checked.** The packer opened its own output, and on a Node `Buffer` `slice()` is a view, so opening it undid the packing. Rule: read back the finished file.
+- **Blaming the site for a test browser.** The Windows build of Safari's engine loses a canvas that changes its size and draws all weights of a font alike. A bare canvas and a font of Windows did the same. Rule: try it without any code of the site first.
 - **A new browser for every picture.** After a few hundred runs Windows took minutes to let go of the ended ones and every timing was off. Rule: tools share one browser that closes itself when idle; only measurements start their own.
 - **A pilot that shared its browser.** Pages opened by other tools took the focus and the boat let go of the controls. Rule: anything that holds a button gets a browser of its own.
 - **Chains with `&&` that stop half way.** The old file was measured. Rule: check the number that should have changed.

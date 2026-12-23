@@ -17,8 +17,9 @@ const page = (): Plugin => ({
           out = out.replace(new RegExp(`<link[^>]*${file.fileName.replace(/[.]/g, '\\.')}[^>]*>`), () => `<style>${css}</style>`);
           delete bundle[file.fileName];
         }
-        const as = file.fileName.endsWith('.bin') ? 'fetch' : file.fileName.endsWith('.woff2') ? 'font' : '';
-        if (as) out = out.replace('</title>', () => `</title>\n    <link rel="preload" href="./${file.fileName}" as="${as}" crossorigin />`);
+        // the world is asked for by a line of script: Safari would load a preloaded file a second time for fetch()
+        const early = file.fileName.endsWith('.bin') ? `<script>var world = fetch('./${file.fileName}');</script>` : file.fileName.endsWith('.woff2') ? `<link rel="preload" href="./${file.fileName}" as="font" crossorigin />` : '';
+        if (early) out = out.replace('</title>', () => `</title>\n    ${early}`);
       }
       return out;
     },

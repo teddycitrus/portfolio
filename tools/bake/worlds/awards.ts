@@ -106,7 +106,8 @@ export const model = (): Model => {
 
   const stops: Record<string, StopView> = {};
   for (const [id, { eye: from, look }] of Object.entries(SIGHTS)) stops[id] = { pos: out(from), look: out(look), up: [0, 1, 0] };
-  return { parts, reach: 60, solid: 0, shadow: 2048, close: [{ pos: out([0, 0, 6]), reach: 26, size: 2048 }], stops };
+  // no cast shadows: the shell throws ragged ones over its own clean facets
+  return { parts, reach: 60, solid: 0, shadow: 0, close: [], stops };
 };
 
 /** Open space for the boat, from the hollow out through the mouth. Every stop lies in it, and each ball overlaps the next. */

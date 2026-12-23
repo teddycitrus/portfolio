@@ -57,8 +57,8 @@ export const model = (): Model => {
     parts,
     reach: 40,
     solid: 0,
-    shadow: 2048,
-    close: [{ pos: [0, 10, 0], reach: 13, size: 1024 }, { pos: slip.pos, reach: 10, size: 1024 }],
+    shadow: 1024,
+    close: [{ pos: [0, 10, 0], reach: 13, size: 1024 }, { pos: slip.pos, reach: 10, size: 512 }],
     stops: { 'job-tempo': { pos: [16, 10.6, 27.7], look: [0, 9.2, 0], up: [0, 1, 0] } },
   };
 };

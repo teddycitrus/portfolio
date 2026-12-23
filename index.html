@@ -38,6 +38,10 @@
     </script>
     <script>
       document.documentElement.className = /^#\/?read/.test(location.hash) ? 'flying gate sheet' : 'flying gate';
+      // a click that is quicker than the program is kept for it
+      onclick = (e) => (window.early ??= e.target);
+      // and if the program never comes, the words are simply the page
+      addEventListener('error', (e) => e.target.type === 'module' && document.documentElement.removeAttribute('class'), true);
     </script>
     <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.ts"></script>

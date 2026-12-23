@@ -63,8 +63,8 @@ if (world) {
   const mid: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const place = placeOf('about');
   if (!mod.space) parts.push({ name: 'floor', mesh: drum(size * 1.6, size * 1.6, 0.2, 64, 0xedb182).move(mid[0], Math.min(0, min[1]) - 0.2, mid[2]) });
-  model = { parts, reach: size * 2, solid: 0, shadow: 2048, close: [{ pos: mid, reach: size, size: 2048 }], stops: {} };
-  body = { id: name, pos: [0, 0, 0], reach: model.reach, solid: 0, shadow: 2048, close: model.close, air: mod.space ? undefined : { ...place.air!, haze: 0 }, rim: mod.space ? [1, 0.9, 0.85, 0.3] : place.rim };
+  model = { parts, reach: size * 2, solid: 0, shadow: 1024, close: [{ pos: mid, reach: size, size: 1024 }], stops: {} };
+  body = { id: name, pos: [0, 0, 0], reach: model.reach, solid: 0, shadow: 1024, close: model.close, air: mod.space ? undefined : { ...place.air!, haze: 0 }, rim: mod.space ? [1, 0.9, 0.85, 0.3] : place.rim };
   sun = [-2600, 1900, 2400];
   if (mod.stop) views.stop = { ...mod.stop, fov: 60 };
   const eye = (a: number, up: number, k = 1.75): Vec3 => [mid[0] + Math.sin(a) * size * k, mid[1] + size * up, mid[2] + Math.cos(a) * size * k];

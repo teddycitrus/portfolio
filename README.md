@@ -95,7 +95,7 @@ The site itself has no runtime dependencies.
 <!-- ARCHITECTURE -->
 ## Architecture
 
-Two halves. The tools run on a developer's machine: they model the worlds in code, bake them into `src/world.bin` and photograph and measure the result. The words are written into the page when it is built, so search engines, the sheet and browsers without WebGL 2 all get the same text.
+Two halves. The tools run on a developer's machine: they model the worlds in code, bake them into `src/world.bin` and photograph and measure the result. The words are written into the page when it is built, so search engines, the sheet and machines that cannot draw the worlds all get the same text.
 
 ```mermaid
 flowchart LR
@@ -149,6 +149,7 @@ sequenceDiagram
   participant A as Score
 
   V->>M: opens the page
+  M->>M: ask for world.bin
   M-->>V: the name, "explore" and "read"
   M->>A: wake the sound card in the background
   M->>S: six programs, world.bin
@@ -172,7 +173,7 @@ sequenceDiagram
 
 What always holds:
 
-1. The page paints before any graphics work starts, and the words never wait for it.
+1. The page paints before any graphics work starts, and the words never wait for it. A click that comes before the program does is kept for it.
 2. Everything there is to draw is on the graphics card before the visitor can arrive. After that nothing is compiled, uploaded or fetched, apart from a video the visitor asks to play.
 3. The sun never moves, and a world that does takes its shadows along, so shadows are drawn once into one sheet and only read after that.
 4. A frame is drawn front to back into the screen's own buffer: solids, outlines, sky, stars, dust, strokes. There are no extra passes.
@@ -182,7 +183,8 @@ What always holds:
 
 Limits and fallbacks:
 
-- Without WebGL 2, or without script, the same document shows as a page to read.
+- Without WebGL 2, a graphics card or script, or when the program or the worlds do not arrive, the same document shows as a page to read.
+- When the system takes the graphics card away, as phones do with tabs in the background, everything is put back onto it and the visitor is where they were.
 - With reduced motion turned on, trips are instant, nothing slides and the ring stands still.
 - Sound never starts before the first click or key, sleeps when the tab is hidden and gets out of the way of videos.
 - The boat cannot hit anything: speed falls with the distance to the nearest surface, and the part of a move that closes in too fast is taken out.
@@ -225,7 +227,7 @@ Limits and fallbacks:
 | `npm run dev` | serves the site and reloads on changes |
 | `npm run build` | typechecks and builds into `dist` |
 | `npm run bake` | models every world and writes `src/world.bin` |
-| `npm test` | walks through the site in headless Chrome as 16 kinds of visitor |
+| `npm test` | walks through the site in headless Chrome the way different visitors would |
 | `npm run shots -- space proj-iris` | photographs the site, see `tools/shot.ts` for sizes and phones |
 | `npm run measure` | measures downloads, frame times and trips of the built site |
 
@@ -265,10 +267,10 @@ Measured with `npm run measure` at 1440x900 and 1.5 pixels per point, on a lapto
 | Downloaded after it | two video stills, 24 KB |
 | Opening screen painted | 0.1 s |
 | All five places there | 0.3 s, or 0.6 s in a browser that has just been started |
-| Script a frame, median | 0.3 to 0.6 ms |
-| Script and graphics a frame, drawn flat out | 0.6 to 0.85 ms, of the 16.7 ms there are |
+| Script a frame, median | 0.3 to 0.8 ms |
+| Script and graphics a frame, drawn flat out | 0.9 to 1.5 ms, of the 16.7 ms there are |
 | Trip from one stop to the next | 0.9 to 1.8 s |
-| Longest frame on any trip | under 20 ms |
+| Longest frame on a trip | 19 ms; about one trip in thirty misses a frame |
 | Script memory after a visit to every stop | 5 MB |
 
 On a slow 4G connection (`--net slow4g`) the opening screen is painted after 0.4 s and the last place is there after 2.6 s.

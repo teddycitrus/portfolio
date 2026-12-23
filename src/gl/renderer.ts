@@ -113,6 +113,15 @@ const NOTHING: Tile = { rect: new Float32Array(4), mat: mat4(), home: mat4() };
 const FRAME = ['uVP', 'uEye', 'uView', 'uGaze', 'uUp', 'uAir', 'uThin', 'uAirLow', 'uAirMid', 'uAirTop'];
 const ITEM = ['uModel', 'uCorner', 'uWave'];
 
+/** Drivers that draw with the processor, on machines without a graphics card: two frames a second at best. */
+const SOFTWARE = /swiftshader|llvmpipe|basic render|software/i;
+/** What does the drawing. Firefox says so when asked, the others only through an extension. */
+const cardOf = (gl: WebGL2RenderingContext): string => {
+  const name: string = gl.getParameter(gl.RENDERER);
+  const more = name.startsWith('WebKit') ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+  return more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : name;
+};
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly gl: WebGL2RenderingContext;
@@ -129,6 +138,8 @@ export class Renderer {
   width = 1;
   height = 1;
   dpr = 1;
+  /** the graphics card has dropped everything */
+  gone = false;
   private readonly view = mat4();
   private readonly proj = mat4();
   private readonly inv = mat4();
@@ -157,9 +168,18 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('no webgl2');
+    if (!gl || SOFTWARE.test(cardOf(gl))) throw new Error('no graphics card to draw with');
     this.gl = gl;
-    // all compiles are started before any is waited on, so the driver can do them side by side
+    canvas.addEventListener('webglcontextlost', (e) => {
+      // or it would never be given back
+      e.preventDefault();
+      this.gone = true;
+    });
+    this.compile();
+  }
+
+  /** All compiles are started before any is waited on, so the driver can do them side by side. */
+  compile(): void {
     this.program(SOLID_V, SOLID_F, [...FRAME, ...ITEM, 'uSun', 'uInk', 'uShadow', 'uWide', 'uClose', 'uWideTile', 'uCloseTile', 'uFog', 'uRim'], (p) => (this.solid = p));
     this.program(STROKE_V, STROKE_F, [...FRAME, ...ITEM, 'uFog', 'uFar'], (p) => (this.stroke = p));
     this.program(SKY_V, SKY_F, [...FRAME, 'uInvVP'], (p) => (this.skyP = p));
@@ -257,7 +277,7 @@ export class Renderer {
     this.wide = this.bodies.map((b, i) => add(i, { pos: b.pos, reach: b.reach, size: b.shadow }));
     this.close = this.bodies.map((b, i) => b.close.map((s) => add(i, s)));
     jobs.sort((a, b) => b.size - a.size);
-    const W = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
+    const W = 4096;
     let [x, y, row] = [0, 0, 0];
     for (const j of jobs) {
       if (x + j.size > W) [x, y, row] = [0, y + row, 0];
@@ -275,6 +295,8 @@ export class Renderer {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.sheet, 0);
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
+    // the sky has been drawn by now and left writing of depths off, which stops a clear too
+    gl.depthMask(true);
     gl.clearDepth(1);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -351,11 +373,12 @@ export class Renderer {
     viewMatrix(this.view, cam.pos, cam.quat);
     mmul(vp, this.proj, this.view);
     this.cull(cam.pos);
+    if (this.gone) return;
     gl.viewport(0, 0, this.width, this.height);
+    gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.enable(gl.CULL_FACE);
 

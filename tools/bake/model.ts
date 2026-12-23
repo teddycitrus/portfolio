@@ -17,7 +17,7 @@ export interface Model {
   reach: number;
   /** nothing inside this radius can be seen through; 0 for open structures */
   solid: number;
-  /** shadow square for the whole body, in texels */
+  /** shadow square for the whole body, in texels; 0 for no cast shadows. All squares share one sheet, 4096 wide */
   shadow: number;
   /** finer shadow squares round landmarks: middle, half side in units, texels */
   close: { pos: Vec3; reach: number; size: number }[];

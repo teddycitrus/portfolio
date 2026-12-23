@@ -35,7 +35,7 @@ export const model = (): Model => {
     parts,
     reach: 25,
     solid: 8,
-    shadow: 2048,
+    shadow: 512,
     close: [{ pos: [0, PAD + 4, 0], reach: 10, size: 1024 }],
     stops: { 'contact-links': { pos: [-1.5, PAD + 4.3, 20], look: [0, PAD + 5, 0], up: [0, 1, 0] } },
   };

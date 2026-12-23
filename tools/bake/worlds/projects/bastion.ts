@@ -28,7 +28,8 @@ const walls = (): Mesh => {
   const m = wall(ring, [
     { o: 0.46, r: MOAT - 0.2 },
     { o: 0.08, r: 11.76, color: C.rose, up: 0.8 },
-    { o: 0.24, r: 11.9, color: C.blush, w: 0.7 },
+    // a painted band: standing out this little it would throw a saw-toothed shadow down the wall
+    { o: 0.07, r: 11.9, color: C.blush, w: 0.7 },
     { o: 0.02, r: 12.06, color: C.blush },
     { o: -0.04, r: 12.52, color: C.blush, up: 0.7 },
     { o: -0.44, r: 12.5, color: C.blush, w: 0.6 },
