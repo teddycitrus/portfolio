@@ -70,3 +70,5 @@ export const placeOf = (id: string): Place => {
   if (!p) throw new Error(`no place called ${id}`);
   return p;
 };
+/** Whether two places are one group to the visitor: Tempo and the projects are, for these go round it. */
+export const together = (a: string, b: string): boolean => String(placeOf(a).pos) === String(placeOf(b).pos);

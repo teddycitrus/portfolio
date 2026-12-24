@@ -57,7 +57,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Writing the root's class list as a whole.** Closing the words dropped the class that shows the sky, and everything stayed blue. Rule: switch single classes, and let a test count colours on the screen.
 - **`class=""` is not the same as no class.** The plain page kept its hidden parts. Rule: remove the attribute.
 - **Two stories in one panel.** The closed article kept its place while fading out and the next one was put under it. Rule: replace the content, never stack it.
-- **Arrows that led out of the group.** From Contact the panel led back to the PEO Challenge, which was confusing. Rule: the links at the foot of a panel stay among what stands together: About, Tempo with its projects, the awards. What stands alone has none.
+- **Arrows that led out of the group.** From Contact the panel led back to the PEO Challenge, which was confusing. Rule: the links at the foot of a panel, the wheel and Page Up and Down stay among what stands together: About, Tempo with its projects, the awards. What stands alone has none.
 - **Links under the text.** On a laptop they fell below the edge of the panel. Rule: links come right after the picture.
 - **Separators after each fact.** On a narrow card the line ended in a dangling slash. Rule: put the slash before, and clip the one that starts a line.
 - **Labels in the way.** They hid the house, the hint covered the flag and a world was cut off on arrival. Rule: look at every screen shape before calling a layout done.

@@ -1,6 +1,6 @@
 // Turns mouse, finger, wheel and keys into what the flight and the site understand. Every gesture means one thing: drag
-// looks round, a click or tap goes there, the wheel is the next or previous stop, keys and a pinch move. The letters and
-// the arrows do the same, in the air and on the ground: ahead, back, turn left, turn right.
+// looks round, a click or tap goes there, the wheel is the next or previous stop of a group, keys and a pinch move. The
+// letters and the arrows do the same, in the air and on the ground: ahead, back, turn left, turn right.
 import type { Controls } from './flight.ts';
 
 /** A press that moves less than this many pixels is a click; fingers are less steady. */

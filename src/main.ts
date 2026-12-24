@@ -2,7 +2,7 @@
 import { type Score, createScore } from './audio/index.ts';
 import { type Flight, TUNING, createFlight } from './flight.ts';
 import { createInput } from './input.ts';
-import { PLACES, type PlaceId, offRing, placeOf } from './layout.ts';
+import { PLACES, type PlaceId, offRing, placeOf, together } from './layout.ts';
 import { type Quat, type Vec3, AXES, DEG, clamp, copy, dist, dot, ease, len, lerp, norm, qaxis, qmul, rotate, smooth, sub, unrotate, v3 } from './math.ts';
 import { createPage } from './page.ts';
 import { Stage, type StopAt } from './stage.ts';
@@ -155,7 +155,7 @@ const close = (): void => {
   note(null);
 };
 
-/** On to the next stop, or back to the one before; a place the visitor has flown to by hand comes first. */
+/** On to the next stop of the group, or back to the one before; a place the visitor has flown to by hand comes first. */
 const turnPage = (by: number): void => {
   if (!stage?.ready || state !== 'fly') return;
   const { stops } = stage;
@@ -163,11 +163,9 @@ const turnPage = (by: number): void => {
   if (!now && here && stops[seen]?.place !== here) return visit(here);
   // out in the open the tour goes on where it was left, and begins again after the last stop
   if (!now && !here) return void (by > 0 && visit(stops[(seen + 1) % stops.length].id));
-  const i = (now ? stops.indexOf(now) : seen) + by;
-  if (i < 0) {
-    visit('');
-    seen = -1;
-  } else if (i < stops.length) visit(stops[i].id);
+  const i = now ? stops.indexOf(now) : seen;
+  const to = stops[i + by];
+  if (to && together(to.place, stops[i].place)) visit(to.id);
 };
 
 /* ---------- address bar ---------- */

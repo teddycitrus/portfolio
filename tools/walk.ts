@@ -485,12 +485,24 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('and only one', await p.eval(open('about-education')), await p.eval('site.docked'));
     await wheel(p, -120);
     is('back up', await until(p, open('about-hello')));
+    // a group is not left by scrolling, at neither end
+    const stays = async (id: string, by: number): Promise<void> => {
+      await until(p, `${open(id)} && !site.flight.busy`);
+      await sleep(700);
+      await wheel(p, by);
+      await sleep(400);
+      is(`scrolling ${by < 0 ? 'back' : 'on'} from ${id} leads nowhere`, await p.eval(`${open(id)} && !site.flight.busy`), await p.eval('site.docked'));
+    };
+    await stays('about-hello', -120);
+    await click(p, '#nav a[href="#contact"]');
+    await stays('contact-links', -120);
+    await stays('contact-links', 120);
+    await click(p, '#panel .close');
+    await until(p, '!site.flight.busy && !site.docked');
     await sleep(700);
-    await wheel(p, -120);
-    is('and out', await until(p, `${shut} && site.docked === undefined && !site.flight.busy`));
-    is('to where it began', far(await pos(p), [0, 0, 0]) < 5, await pos(p));
     await wheel(p, 120);
-    is('and in again', await until(p, open('about-hello')));
+    is('after the last one the tour begins again', await until(p, open('about-hello')), await p.eval('site.docked'));
+    await sleep(700);
     await wheel(p, 120);
     await until(p, open('about-education'));
     await click(p, '#panel .close');
@@ -498,6 +510,15 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     await sleep(700);
     await wheel(p, 120);
     is('after the cross the tour goes on where it was left', await until(p, open('about-focus')), await p.eval('site.docked'));
+    await stays('about-focus', 120);
+    await click(p, '#nav a[href="#experience"]');
+    await until(p, open('job-tempo'));
+    await sleep(700);
+    await wheel(p, 120);
+    is('Tempo and the projects are one group', await until(p, open('proj-iris')), await p.eval('site.docked'));
+    await sleep(700);
+    await p.key('keyDown', 'PageUp', 'PageUp', 33);
+    is('there and back', await until(p, open('job-tempo')), await p.eval('site.docked'));
     await p.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 620, deviceScaleFactor: 1, mobile: false });
     await click(p, '#nav a[href="#projects"]');
     await until(p, open('proj-iris'));
