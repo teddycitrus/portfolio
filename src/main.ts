@@ -587,7 +587,7 @@ const boot = async (): Promise<void> => {
   chart();
 };
 
-if (import.meta.env.DEV) Object.assign(window, { site: { cam, way, input, visit, pick, get stage() { return stage; }, get flight() { return flight; }, get state() { return state; }, get docked() { return docked?.id; }, get here() { return here; }, get under() { return under; } } });
+if (import.meta.env.DEV) Object.assign(window, { site: { cam, way, input, page, visit, pick, get stage() { return stage; }, get flight() { return flight; }, get state() { return state; }, get docked() { return docked?.id; }, get here() { return here; }, get under() { return under; } } });
 
 const first = parse();
 if (first.read) {

@@ -298,6 +298,8 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('a place opens its first stop', await until(p, open('about-hello')));
     is('the address follows', (await p.eval('location.hash')) === '#/about/about-hello', await p.eval('location.hash'));
     is('the title follows', (await p.eval('document.title')).includes('About'), await p.eval('document.title'));
+    const titles: string[] = await p.eval("(() => { const all = [...document.querySelectorAll('#page :is(section, article)')].map((e) => (site.page.title(e.id, false), document.title)); site.page.title('about-hello', false); return all; })()");
+    is('no title says the same thing twice', titles.length > 12 && titles.every((t) => new Set(t.split(' · ')).size === t.split(' · ').length), titles);
     is('the place is marked', await p.eval("document.querySelector('#nav a[href=\"#about\"]').hasAttribute('aria-current')"));
     is('the heading has the focus', await p.eval("document.activeElement.matches('#panel h3')"));
     is('names in the world are away', (await p.eval("document.querySelectorAll('#tags .on').length")) === 0);

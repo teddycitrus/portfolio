@@ -47,6 +47,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **State that starts at NaN or at zero.** Labels flashed in the corner and the camera jumped on the first frame. Rule: give every smoothed value a real first value.
 - **Copying an object with its getters.** The site kept reading the values of the first moment. Rule: `Object.assign` onto the object that owns them.
 - **Two names for one array.** The boat was added to the list of worlds in the file as well. Rule: copy before adding.
+- **A rule tried on one stop only.** Tab titles join the stop and its place, and at Contact that read "Contact · Contact". Rule: list what a rule gives for every stop.
 
 ## Drawing
 

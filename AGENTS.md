@@ -37,7 +37,12 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 | `src/layout.ts` | where every place is on wide and on tall screens, its air, the ring |
 | `tools/bake/worlds/` | one file per world, one folder of landmarks each |
 
-In development `window.site` exposes the camera, the flight, the stage and the state.
+In development `window.site` exposes the camera, the flight, the page, the stage and the state.
+
+## Publishing
+
+- A push to `main` publishes: Vercel builds it in about 15 seconds and serves it at www.johnmannully.com, where the bare domain leads too. Look at the live site afterwards, not only at the tick.
+- Page views are counted once Web Analytics is switched on in the Vercel project and the site is deployed again. Until then `/_vercel/insights/script.js` answers 404, which harms nothing else.
 
 ## Adding a stop
 

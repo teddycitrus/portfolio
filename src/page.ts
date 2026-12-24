@@ -290,7 +290,8 @@ export const createPage = (on: On) => {
     },
     title: (id: string | null, open: boolean): void => {
       const s = id ? known.get(id) : undefined;
-      document.title = open ? `Read · ${TITLE}` : s ? [s.id === s.place ? '' : s.label, known.get(s.place)!.label, TITLE].filter(Boolean).join(' · ') : TITLE;
+      // a stop named like its place is named once
+      document.title = [...new Set([...(open ? ['Read'] : s ? [s.label, known.get(s.place)!.label] : []), TITLE])].join(' · ');
     },
     /** Free part of the screen beside or above the panel. Behind the sheet it stays what it was. */
     free: (): typeof kept => (reading() ? kept : (kept = room())),
