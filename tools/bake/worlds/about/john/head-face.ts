@@ -7,7 +7,7 @@ import { C } from '../../../palette.ts';
 import { type Vec2, lathe, loft } from '../../../shapes.ts';
 import { tidied, trim } from './head-cut.ts';
 import { scalp } from './head-hair.ts';
-import { BALL, CORNER, EYE, INNER, NECK, OUTER, bag, base, beard, brow, curve, face, fold, lidLow, lidTop, lidded, lower, meet, opening, step, stubble, upper } from './head-field.ts';
+import { BALL, CORNER, EYE, INNER, NECK, OUTER, bag, base, brow, curve, face, fold, lidLow, lidTop, lidded, lower, meet, opening, step, upper } from './head-field.ts';
 
 /** Everything is seen from here: no part of the surface hides another from this point. */
 const HEART: Vec3 = [0, -15, 5];
@@ -72,7 +72,6 @@ const grain = (x: number, y: number, z: number): [number, number] => {
     if (ax > 36 && ax < 58 && y > -30 && y < 6) return [6, 0.5];
     if (ax < 17 && y < 0) return [7.5, 0.45];
   }
-  if (z > 24 && Math.abs(stubble(ax, y, z)) < 3) return [8, 0.6];
   if (y < -84 && z < 80) return [18, 1];
   if (y > 24 && z > 66) return [15, 0.6];
   return [12, 0.55];
@@ -195,7 +194,6 @@ const neck = (): Mesh => {
 
 const near = (p: Vec3): boolean => p[2] > 60;
 const NOSTRIL = 0x5b332f;
-const STUBBLE = blend(C.skin, C.hair, 0.12);
 const LID = blend(C.skin, C.skinDeep, 0.5);
 const UNDER = blend(C.skin, C.skinDeep, 0.28);
 /** Paints what other parts keep the light from, for a light from above and in front, so it holds wherever the sun is. */
@@ -212,14 +210,12 @@ export const visage = (hair: Mesh): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh
   };
   shade(m, new Bvh(hair), (p) => p[2] > 50 && p[1] > 24, held);
   trim(m, (p) => scalp(...p), { inside: C.hair, held, place: onSkin });
-  paint(stubble, STUBBLE, (p) => p[2] > 20);
   paint(lidded, LID);
   paint((ax, y) => Math.max(y - lidLow(ax) - 1, bag(ax) - y, INNER + 1.4 - ax, ax - 46), UNDER);
   paint(brow, C.brow);
   // each lip by itself, so that the edges run along the crease between them
   paint((ax, y) => Math.max(y - upper(ax), meet(ax) - y, ax - CORNER), C.lipTop);
   paint((ax, y) => Math.max(y - meet(ax), lower(ax) - y, ax - CORNER), C.lips);
-  paint(beard, STUBBLE);
   // nostrils, under the wings
   paint((ax, y, z) => Math.max((Math.hypot((ax - 9.4 + (z - 113) * 0.42) / 3.4, (z - 113) / 6) - 1) * 3, y - base(ax) - 2.3), NOSTRIL, (p) => p[1] < -37 && p[1] > -49 && p[2] > 106 && p[2] < 121 && Math.abs(p[0]) < 15);
   trim(m, (p) => opening(Math.abs(p[0]), p[1]), { drop: true, where: near, held, place: onSkin });

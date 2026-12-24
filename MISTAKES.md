@@ -102,6 +102,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **A head aimed at what is right above it.** Left and right mean nothing there: a ball 7 cm off the middle turned John's head by up to 69 degrees on every pass. Rule: the head nods after it and the eyes do the rest, and a movement is measured over many rounds before it is called done.
 - **Arms that reach for what is out of reach.** The elbows locked, and snapped open when the hands turned back. Rule: slow a limb down before it is straight, keep both hands of a grip on one shared spot, and measure the acceleration of elbows and fingertips over whole beats.
 - **Hands closed by feel.** Clasped for a pass, the fingers went through each other. Rule: solve for the grip with the fingers as capsules, and look at it from above, below and the side.
+- **The stubble of one day.** The photographs showed a shadow on the jaw, so it was painted, and John is clean shaven. Rule: take the shape of a face from a photograph, not what a razor changes.
 - **Dark ink on dark cloth.** The folds vanished. Rule: light seams on dark things.
 - **Loose edge ink on sculpted rock.** Every fold drew its own dash and rock looked like scratched glass. Rule: join folds into strokes, drop the short ones, taper the ends (`ink({ min, taper, round })`).
 - **An even grid for planet ground.** Coarse next to a landmark, wasteful elsewhere. Rule: split triangles by the error they leave (`ground` in `tools/bake/terrain.ts`).

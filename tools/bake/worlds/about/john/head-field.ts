@@ -148,19 +148,6 @@ const browTop = curve([[BROW_IN, 17.6], [12.4, 19.8], [15, 22.8], [19.5, 25.7], 
 const browLow = curve([[BROW_IN, 15.8], [13, 14.8], [20, 14.6], [27, 14.7], [34, 14.6], [41, 14], [48, 12.8], [54, 11.5], [BROW_OUT, 10.8]]);
 export const brow = (ax: number, y: number): number => Math.max(y - browTop(ax), browLow(ax) - y, BROW_IN - ax, ax - BROW_OUT);
 
-/* ---------- shadow of a beard ---------- */
-
-const over = curve([[2.6, -54.4], [5, -50.4], [9, -48.8], [15, -49.2], [21, -51.6], [25.5, -57]]);
-const beside = curve([[2.6, -56.4], [6, -56.4], [11, -56.8], [17.5, -58.6], [22, -59.9], [25.5, -61]]);
-/** Below zero over the lip. */
-export const beard = (ax: number, y: number): number => Math.max(y - over(ax), beside(ax) - y, 2.6 - ax, ax - 25.5) * 0.8;
-const cheek = curve([[0, -90], [8, -91.4], [16, -89], [24, -82.6], [34, -72.5], [45, -59], [54, -42], [62, -24], [70, -8]]);
-/** Below zero on chin and jaw, up to the hair before the ears, and in the patch under the lower lip. */
-export const stubble = (ax: number, y: number, z: number): number => {
-  const round = Math.atan2(ax, z - 20) * (180 / Math.PI);
-  return Math.min(Math.max((y - cheek(round)) * 0.7, 31 - z), (Math.hypot(ax / 8.4, (y + 78.4) / 2.6) - 1) * 2.6);
-};
-
 /* ---------- round the eyes ---------- */
 
 /** The fold over the upper lid, and the one under the lower lid. */
