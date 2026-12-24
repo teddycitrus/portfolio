@@ -225,8 +225,6 @@ export const visage = (hair: Mesh): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh
 
   // where the lips meet, with the start of a smile
   pen(m, span(26, -CORNER - 1.6, CORNER + 1.6, (x) => (Math.abs(x) > CORNER ? meet(CORNER) + (Math.abs(x) - CORNER) * 0.7 : meet(Math.abs(x)))), (t) => 0.2 + 0.7 * Math.sin(Math.PI * t) ** 0.6);
-  // a mole over the right brow
-  pen(m, [[-2.7, 42.2], [-2.1, 42.2]], () => 1.5);
   pen(m, span(6, -9, 9, (x) => -82 + x * x * 0.014), swell(0.3));
   for (const s of [1, -1]) {
     pen(m, span(18, INNER + 0.4, OUTER + 2.6, (x) => (x > OUTER ? lidTop(OUTER) + (x - OUTER) * 0.1 : lidTop(x))), (t) => 0.2 + 0.4 * step(0, 0.35, t) - 0.45 * step(0.85, 1, t), s);
