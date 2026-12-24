@@ -38,6 +38,30 @@ const pos = (p: Page): Promise<number[]> => p.eval('[...site.flight.pos]');
 const far = (a: number[], b: number[]): number => Math.hypot(...a.map((x, i) => x - b[i]));
 /** What the names in the world lead to, for all that hang there now. */
 const names = (p: Page): Promise<string[]> => p.eval("[...document.querySelectorAll('#tags .on')].map((a) => a.hash.slice(1))");
+/** Everything that goes by a name of its own when seen from afar. */
+const NAMED = "['about', 'awards', 'contact', ...site.stage.stops.filter((s) => s.place === 'experience' || s.place === 'projects').map((s) => s.id)]";
+/** The middle of one of those on the screen. */
+const middle = (p: Page, id: string): Promise<[number, number]> =>
+  p.eval(`(() => { const { r, stops, hulls } = site.stage, q = r.project([0, 0, 0], stops.find((s) => s.id === '${id}')?.mark ?? hulls.find((h) => h.place === '${id}').pos); return [q[0], q[1]]; })()`);
+/** Points at all of them, one after the other, and tells those that did not show their name, or not only theirs. */
+const silent = async (p: Page): Promise<string[]> => {
+  const wrong: string[] = [];
+  for (const id of await p.eval(NAMED)) {
+    const [x, y] = await middle(p, id);
+    await p.mouse('mouseMoved', x, y);
+    await sleep(120);
+    // another one may be passing in front of it
+    const [there, front] = [await names(p), await p.eval('site.under')];
+    if (there.join() !== (front ?? id)) wrong.push(`${id}: ${there.join(' and ') || 'nothing'}`);
+  }
+  await p.mouse('mouseMoved', 4, 420);
+  return wrong;
+};
+/** Something to go to is on the screen, or what tells where it is. */
+const SIGHT = `!!site.docked || !!document.querySelector('#tags .on') || [...site.stage.hulls.map((h) => h.pos), ...site.stage.stops.map((s) => s.mark)].some((o) => {
+  const [x, y, z] = site.stage.r.project([0, 0, 0], o);
+  return z > 0 && x > 0 && x < innerWidth && y > 0 && y < innerHeight;
+})`;
 /** Follows a number for a while and tells the lowest and the highest it was. */
 const range = (p: Page, what: string, ms: number): Promise<[number, number]> =>
   p.eval(`new Promise((done) => {
@@ -65,7 +89,7 @@ const JOHN = `(() => {
   return {
     look: look.reduce((s, x, i) => s + x * you[i], 0) / Math.hypot(...you),
     turn: (Math.atan2(-john.bones[4 * 12 + 8], john.bones[4 * 12]) * 180) / Math.PI,
-    hand: world(follow(15, [-0.48, 1.006, 0.045], 1), 1)[1] - m[13],
+    hand: world(follow(16, [-0.48, 1.006, 0.045], 1), 1)[1] - m[13],
     ball: ball.model[13] - m[13],
     at: site.stage.r.project([0, 0, 0], world([0, 1.2, 0], 1)),
   };
@@ -150,7 +174,7 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('sound starts with it, or once the sound card is awake', !!config || (await until(p, playing, 4500)));
     is('the launch ends', await until(p, arrived));
     await sleep(200);
-    is('every place and every project has its name in view', (await names(p)).length === 8, await names(p));
+    is('no name is up before something is pointed at', !(await names(p)).length, await names(p));
     is('one hint shows', await until(p, seen('#hint'), 800));
   }],
   early: [{ before: (p: Page) => p.onNew("document.addEventListener('readystatechange', () => document.getElementById('skim').click(), { once: true })") }, '', async (p) => {
@@ -162,6 +186,25 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
   }],
   hover: [{}, '', async (p) => {
     await arrive(p);
+    const still = await silent(p);
+    is('every place and every project shows its name when it is pointed at, and only its own', (await p.eval(NAMED)).length === 8 && !still.length, still);
+    is('and puts it away again', await until(p, "!document.querySelector('#tags .on')", 400), await names(p));
+    const [cx, cy] = await middle(p, 'awards');
+    const wide = await p.eval("(() => { const s = site.stage, h = s.hulls.find((o) => o.place === 'awards'); return (50 / Math.hypot(...h.pos.map((v, i) => v - site.cam.pos[i])) / Math.tan(site.cam.fov / 2)) * (innerHeight / 2); })()");
+    await p.mouse('mouseMoved', cx + wide + 40, cy);
+    is('the pointer beside a world is near enough', await until(p, "document.querySelector('#tags .on')?.hash === '#awards'", 400), await names(p));
+    await p.mouse('mouseMoved', cx + wide + 130, cy);
+    is('further off is not', await until(p, "!document.querySelector('#tags .on')", 400), await names(p));
+    await p.mouse('mouseMoved', cx, cy);
+    await sleep(120);
+    const [nx, ny] = await p.eval("(() => { const b = document.querySelector('#tags .on').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()");
+    await p.mouse('mouseMoved', nx, ny);
+    is('a name stays while the pointer is on it', !(await until(p, "!document.querySelector('#tags .on')", 600)), await names(p));
+    await p.click(nx, ny);
+    is('and leads there', await until(p, open('award-hackcanada')));
+    await click(p, '#home');
+    await until(p, '!site.flight.busy');
+    await sleep(300);
     const tip = (label: string): string => `[...document.querySelectorAll('#tags .on.lit')].some((a) => a.textContent === '${label}')`;
     const [x, y] = await spot(p, 'proj-iris');
     await p.mouse('mouseMoved', x, y);
@@ -215,7 +258,7 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
       await sleep(2400);
     }
     is('clicking on nothing again and again never ends with the view on the ground', Math.abs(await pitch()) < 0.4, await pitch());
-    is('and always with a name in view', (await p.eval("document.querySelectorAll('#tags .on').length")) > 0 || (await p.eval('!!site.docked')));
+    is('and always with something in view, or told where it is', await p.eval(SIGHT));
   }],
   fly: [{}, '', async (p) => {
     await arrive(p);
@@ -403,7 +446,7 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
       await until(p, "!site.flight.busy && site.flight.speed < 0.02", 5000);
       await sleep(700);
       const story = done.slice(-6).join(', ');
-      is('there is always a name or a panel on the screen', await p.eval("!!site.docked || document.querySelectorAll('#tags .on').length > 0"), story);
+      is('there is always something in view, or told where it is', await p.eval(SIGHT), story);
       const room = await p.eval(ROOM);
       is('and the visitor is out in the open', room > 0.5, [room, story]);
     }
@@ -483,7 +526,8 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('Escape closes', await until(p, shut, 800));
     is('the address is bare again', (await p.eval('location.hash')) === '');
     is('and leads back out', await until(p, '!site.flight.busy'), await pos(p));
-    is('to where everything is in view', (await until(p, "document.querySelectorAll('#tags .on').length === 8", 600)) && far(await pos(p), [0, 0, 0]) < 5, [await names(p), await pos(p)]);
+    const still = await silent(p);
+    is('to where everything is in view', far(await pos(p), [0, 0, 0]) < 5 && !still.length, [still, await pos(p)]);
     await click(p, '#nav a[href="#awards"]');
     is('another place', await until(p, open('award-hackcanada')));
     await click(p, '#panel .links a[href^="#proj"]');
@@ -600,6 +644,9 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
   }],
   shapes: [{}, '', async (p) => {
     await arrive(p);
+    // fingers do not point, so every name is up
+    await p.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    is('without a pointer every name is up', await until(p, "document.querySelectorAll('#tags .on').length === 8", 800), await names(p));
     // phones as they are with the bars of the browser on the screen, tablets, small windows
     for (const [width, height] of [[390, 664], [360, 640], [375, 553], [412, 732], [430, 932], [844, 390], [740, 360], [820, 1106], [1024, 690], [1280, 600], [1920, 960]]) {
       await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });

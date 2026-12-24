@@ -439,6 +439,10 @@ const claim = (x: number, y: number, half: number): boolean => {
   taken[o + 3] = y + 6;
   return true;
 };
+/** How far beside a world the pointer still brings up its name, in pixels. */
+const NIGH = 80;
+/** What the pointer is on or beside, as of the last picture. */
+let beside: string | null = null;
 /** Stops that go by their own names from everywhere, the nearest first. */
 const open: StopAt[] = [];
 const nearer = (a: StopAt, b: StopAt): number => dist(a.mark, cam.pos) - dist(b.mark, cam.pos);
@@ -450,30 +454,37 @@ const label = (): void => {
   const [w, h] = [innerWidth, innerHeight];
   let named = false;
   names = 0;
-  /** Hangs a name over a spot in the world, if there is room for it. */
-  const hang = (id: string, p: Vec3, up: number, own: string, wanted: boolean): void => {
-    let on = false;
+  // a pointer that has gone on to the name itself keeps it there; fingers do not point, so they get every name
+  const mouse = input.dragging ? null : input.pointer;
+  let next = page.over();
+  let least = next ? -Infinity : NIGH;
+  /** Hangs a name over a spot in the world when the pointer is near it, if there is room. `size` is the radius of what is there. */
+  const hang = (id: string, p: Vec3, size: number, up: number, own: string, wanted: boolean): void => {
     if (wanted) {
       const q = r.project(at, p);
-      const top = q[1] - (up / dist(cam.pos, p) / Math.tan(cam.fov / 2)) * (h / 2) - 10;
-      on = q[2] > 0 && q[0] > 20 && q[0] < w - 20 && q[1] > 0 && top < h - 40 && stage!.clear(cam.pos, p, own) && claim(q[0], Math.max(96, top), page.half(id));
-      if (on) {
+      const scale = h / 2 / dist(cam.pos, p) / Math.tan(cam.fov / 2);
+      const top = Math.max(96, q[1] - up * scale - 10);
+      if (q[2] > 0 && q[0] > 20 && q[0] < w - 20 && q[1] > 0 && top < h - 40 && stage!.clear(cam.pos, p, own)) {
         named = true;
-        return page.tag(id, q[0], Math.max(96, top), true);
+        // from the pointer to the line between the middle and the name
+        const gap = mouse ? Math.hypot(mouse.x - q[0], mouse.y - clamp(mouse.y, Math.min(top, q[1]), q[1])) - size * scale : NIGH;
+        if (gap < least) [least, next] = [gap, id];
+        if ((coarse.matches || id === (under ?? beside)) && claim(q[0], top, page.half(id))) return page.tag(id, q[0], top, true);
       }
     }
-    // what has no name showing gets one when it is pointed at
+    // what is pointed at and has no room for a name over it has it at the pointer
     if (id === under && id !== docked?.id && input.pointer) page.tag(id, input.pointer.x, input.pointer.y - 16, true, true);
     else page.tag(id);
   };
   if (!open.length) open.push(...stage.stops.filter((s) => placeOf(s.place).open));
   open.sort(nearer);
-  for (const p of PLACES) if (!p.open) hang(p.id, p.pos, p.top, p.id, all && here !== p.id);
-  for (const s of open) hang(s.id, s.mark, s.wide * 1.22, s.place, all);
-  for (const s of stage.stops) if (!placeOf(s.place).open) hang(s.id, s.mark, s.wide * 1.22, s.place, all && here === s.place);
+  for (const p of PLACES) if (!p.open) hang(p.id, p.pos, p.radius, p.top, p.id, all && here !== p.id);
+  for (const s of open) hang(s.id, s.mark, s.wide, s.wide * 1.22, s.place, all);
+  for (const s of stage.stops) if (!placeOf(s.place).open) hang(s.id, s.mark, s.wide, s.wide * 1.22, s.place, all && here === s.place);
+  beside = next;
   if (all && !named) beacon();
 };
-/** Nothing in view has a name: the nearest thing that has one is told at the edge of the screen on its side. */
+/** Nothing that has a name is in view: the nearest thing that has one is told at the edge of the screen on its side. */
 const beacon = (): void => {
   rotate(ahead, [0, 0, -1], cam.quat);
   let most = -2;

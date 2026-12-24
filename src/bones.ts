@@ -20,22 +20,22 @@ const LIST = [
   ['foreL', 'armL', 0.35, 1.229, -0.01],
   ['handL', 'foreL', 0.48, 1.006, 0.045],
   ['fingersL', 'handL', 0.526, 0.929, 0.062],
+  ['tipsL', 'fingersL', 0.5267, 0.8854, 0.0597],
   ['chestR', 'chest', 0, 1.27, -0.02],
   ['collarR', 'chestR', -0.03, 1.49, 0.02],
   ['armR', 'collarR', -0.178, 1.475, -0.015],
   ['foreR', 'armR', -0.35, 1.229, -0.01],
   ['handR', 'foreR', -0.48, 1.006, 0.045],
   ['fingersR', 'handR', -0.526, 0.929, 0.062],
+  ['tipsR', 'fingersR', -0.5267, 0.8854, 0.0597],
   ['pelvisL', 'pelvis', 0, 0.99, 0],
   ['thighL', 'pelvisL', 0.092, 0.965, 0],
   ['shinL', 'thighL', 0.112, 0.53, 0.018],
   ['footL', 'shinL', 0.125, 0.105, -0.015],
-  ['toesL', 'footL', 0.143, 0.035, 0.115],
   ['pelvisR', 'pelvis', 0, 0.99, 0],
   ['thighR', 'pelvisR', -0.092, 0.965, 0],
   ['shinR', 'thighR', -0.112, 0.53, 0.018],
   ['footR', 'shinR', -0.125, 0.105, -0.015],
-  ['toesR', 'footR', -0.143, 0.035, 0.115],
   ['headE', 'head', 0, 1.605, 0],
   ['eyeL', 'headE', 0.032, 1.705, 0.083],
   ['eyeR', 'headE', -0.032, 1.705, 0.083],
@@ -49,6 +49,13 @@ export const COUNT = LIST.length;
 export const BONE = Object.fromEntries(LIST.map((b, i) => [b[0], i])) as Record<BoneName, number>;
 /** Where each joint is at rest, and the number of the bone that carries it, -1 for the first. */
 export const JOINTS: readonly Vec3[] = LIST.map((b) => [b[2], b[3], b[4]]);
+/** The left hand at rest: along its fingers, toward the thumb, out of its back. */
+export const HAND: readonly [along: Vec3, thumb: Vec3, back: Vec3] = (() => {
+  const along = norm(v3(), sub(v3(), JOINTS[BONE.fingersL], JOINTS[BONE.handL]));
+  const back: Vec3 = [0.752, 0.534, 0.386];
+  norm(back, mad(back, back, along, -dot(back, along)));
+  return [along, cross(v3(), along, back), back];
+})();
 export const ABOVE: readonly number[] = LIST.map((b) => (b[1] ? LIST.findIndex((o) => o[0] === b[1]) : -1));
 
 /** How finely a point can be shared between two bones. */

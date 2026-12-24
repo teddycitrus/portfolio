@@ -1,5 +1,5 @@
 // The hands, half open the way they hang when nobody thinks of them. Built flat, then put on the wrist.
-import { skin } from '../../../../../src/bones.ts';
+import { HAND, skin } from '../../../../../src/bones.ts';
 import { type V, type Vec3, DEG, add, clamp, cross, dot, len, mad, norm, scale, smooth, sub, v3 } from '../../../../../src/math.ts';
 import { Bvh } from '../../../bvh.ts';
 import { Mesh } from '../../../mesh.ts';
@@ -156,15 +156,8 @@ const lines = (m: Mesh): void => {
   palm([[0.094, 0.013], [0.085, -0.012], [0.078, -0.035]], 0.45);
 };
 
-/** The palm's axes on the left arm as it hangs: along the fingers, toward the thumb, out of the back of the hand. */
-const [WRIST, KNUCKLES] = [joint('handL'), joint('fingersL')];
-const A = norm(v3(), sub(v3(), KNUCKLES, WRIST));
-const H: Vec3 = (() => {
-  const h: Vec3 = [0.752, 0.534, 0.386];
-  mad(h, h, A, -(h[0] * A[0] + h[1] * A[1] + h[2] * A[2]));
-  return norm(h, h);
-})();
-const T = cross(v3(), A, H);
+const WRIST = joint('handL');
+const [A, T, H] = HAND;
 const onHand = (p: V): Vec3 => mad(v3(), mad(v3(), mad(v3(), WRIST, A, p[0]), T, p[1]), H, p[2]);
 
 const near = (p: V, line: readonly V[]): number =>
@@ -188,11 +181,15 @@ export const hands = (): Mesh => {
   });
   const m = soft.mesh(89);
   lines(m);
-  const pointer: V[] = bones(FINGERS[0]).joints;
+  const fingers = FINGERS.map((f) => bones(f).joints);
   const thumb: V[] = [[0.04, 0.036, -0.008], ...THUMB.map((t) => t[0])];
   m.bind((p) => {
     if (p[0] < 0.03) return skin('handL', 1 - smooth(-0.035, 0.012, p[0]));
-    if (p[1] > 0.036 && near(p, thumb) < near(p, pointer)) return skin('handL');
+    if (p[1] > 0.036 && near(p, thumb) < near(p, fingers[0])) return skin('handL');
+    // past the middle joint of the finger it belongs to
+    const own = fingers.reduce((a, b) => (near(p, b) < near(p, a) ? b : a));
+    const past = dot(sub(v3(), p, own[1]), norm(v3(), sub(v3(), own[2], own[0])));
+    if (past > -0.008) return skin('tipsL', 1 - smooth(-0.008, 0.008, past));
     return skin('fingersL', 1 - smooth(0.074, 0.108, p[0]));
   });
   const left = m.clone().warp(onHand);

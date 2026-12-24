@@ -181,7 +181,7 @@ What always holds:
 3. The sun never moves, and a world that does takes its shadows along, so shadows are drawn once into one sheet and only read after that. Only John has a small sheet that is drawn again for every frame, while the visitor is near.
 4. A frame is drawn front to back into the screen's own buffer, the visitor's arms first: solids, outlines, sky, stars, dust, strokes. There are no extra passes.
 5. Trips keep clear of the whole ring the projects go round on, wherever they are by then, and the ring stops while someone is near it.
-6. When nothing with a name is in view, the nearest one is shown at the edge of the screen.
+6. A name shows while the pointer is on its world or beside it, one at a time; on touch screens all of them show. When nothing with a name is in view, the nearest one is shown at the edge of the screen.
 7. When frames keep coming late, fewer pixels are drawn. The steps are 1.5, 1.25, 1, 0.8 and 0.65 pixels per point.
 
 Limits and fallbacks:
@@ -267,7 +267,7 @@ Measured with `npm run measure` at 1440x900 and 1.5 pixels per point, on a lapto
 
 | | |
 |---|---|
-| Downloaded before the first click | 492 KB in 5 files |
+| Downloaded before the first click | 496 KB in 5 files |
 | Downloaded after it | two video stills, 24 KB |
 | Opening screen painted | 0.1 s |
 | All five places there | 0.3 s, or 0.6 s in a browser that has just been started |

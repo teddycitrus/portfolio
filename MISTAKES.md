@@ -51,6 +51,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 
 - **A temple nobody had asked for.** Feedback is often dictated, and "temple" was Tempo. The projects went round a fortress for a whole version. Rule: check odd nouns against the names in `src/content.json`.
 
+- **Names over every world all the time.** They read as clutter. Rule: a name shows when the pointer is on its world or beside it, and stays while the pointer is on the name, which takes the mouse away from the scene.
 - **Words behind the 3D view.** People who hire skim. Rule: the opening screen says who this is and offers both ways in side by side, and the words are one click away from anywhere.
 - **One element as panel and as page.** Both needed other sizes, focus and scrolling and broke each other. Rule: all words live on the sheet, the panel shows a copy of one part.
 - **Writing the root's class list as a whole.** Closing the words dropped the class that shows the sky, and everything stayed blue. Rule: switch single classes, and let a test count colours on the screen.
@@ -99,6 +100,8 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **A whole new face when only the hair was too wide.** The remark was that the head is too wide. The answer was another skull, nose, mouth, skin, ears, glasses and hair, measured from photographs. None of it was liked, and the first face came back. Rule: change what was named and leave the rest alone to the millimetre; compare old and new side by side, and count what moved.
 - **Four groups of walks at the same time.** The machine was so busy that a tap on the space bar lasted long enough to count as holding it, and `ground` failed on a jump that was fine. Rule: at most two groups at once, and a walk that fails in company is run again alone before anything is changed.
 - **A head aimed at what is right above it.** Left and right mean nothing there: a ball 7 cm off the middle turned John's head by up to 69 degrees on every pass. Rule: the head nods after it and the eyes do the rest, and a movement is measured over many rounds before it is called done.
+- **Arms that reach for what is out of reach.** The elbows locked, and snapped open when the hands turned back. Rule: slow a limb down before it is straight, keep both hands of a grip on one shared spot, and measure the acceleration of elbows and fingertips over whole beats.
+- **Hands closed by feel.** Clasped for a pass, the fingers went through each other. Rule: solve for the grip with the fingers as capsules, and look at it from above, below and the side.
 - **Dark ink on dark cloth.** The folds vanished. Rule: light seams on dark things.
 - **Loose edge ink on sculpted rock.** Every fold drew its own dash and rock looked like scratched glass. Rule: join folds into strokes, drop the short ones, taper the ends (`ink({ min, taper, round })`).
 - **An even grid for planet ground.** Coarse next to a landmark, wasteful elsewhere. Rule: split triangles by the error they leave (`ground` in `tools/bake/terrain.ts`).

@@ -7,7 +7,7 @@ import { C } from '../../../palette.ts';
 import { type Vec2, lathe, loft } from '../../../shapes.ts';
 import { tidied, trim } from './head-cut.ts';
 import { scalp } from './head-hair.ts';
-import { BALL, CORNER, EYE, INNER, NECK, OUTER, beard, brow, curve, face, lidLow, lidTop, lower, meet, opening, step, upper } from './head-field.ts';
+import { BALL, CORNER, EYE, INNER, NECK, OUTER, bag, base, beard, brow, curve, face, fold, lidLow, lidTop, lidded, lower, meet, opening, step, stubble, upper } from './head-field.ts';
 
 /** Everything is seen from here: no part of the surface hides another from this point. */
 const HEART: Vec3 = [0, -15, 5];
@@ -67,12 +67,13 @@ const grain = (x: number, y: number, z: number): [number, number] => {
   if (z > 70) {
     if (ax < 60 && Math.abs(opening(ax, y)) < 3) return [4, 0.65];
     if (ax < 60 && Math.abs(brow(ax, y)) < 2.5) return [ax < 17 ? 4 : 9, 0.8];
-    if (ax < 29 && y > -80 && y < -61) return [ax > 16 && y > -75 ? 4 : 5.4, 0.66];
-    if (ax < 20 && y > -54 && y < -30) return [4.8, 0.5];
+    if (ax < 29 && y > -76 && y < -55) return [ax > 16 && y > -71 ? 4 : 5.4, 0.66];
+    if (ax < 20 && y > -50 && y < -25) return [4, 0.45];
     if (ax > 36 && ax < 58 && y > -30 && y < 6) return [6, 0.5];
     if (ax < 17 && y < 0) return [7.5, 0.45];
   }
-  if (y < -88 && z < 84) return [18, 1];
+  if (z > 24 && Math.abs(stubble(ax, y, z)) < 3) return [8, 0.6];
+  if (y < -84 && z < 80) return [18, 1];
   if (y > 24 && z > 66) return [15, 0.6];
   return [12, 0.55];
 };
@@ -114,7 +115,7 @@ const eyeball = (side: number): Mesh => {
   const spark = lathe([[0.95, 0], [0, 0.12]], 7, C.eyeWhite, { smooth: 180 }).move(0, BALL + 0.03, 0).glow(1).turnX(-15).turnZ(9);
   return m.add(spark).turnX(90).outline(0).move(EYE[0] * side, EYE[1], EYE[2]);
 };
-/** Upper lid, turned about X by 47 degrees to close the eye. Its dark edge is the line of the lashes, open or shut. */
+/** Upper lid, turned about X by 50 degrees to close the eye. Its dark edge is the line of the lashes, open or shut. */
 const lid = (side: number): Mesh => {
   const m = new Mesh();
   const r = BALL + 0.7;
@@ -133,6 +134,7 @@ const lid = (side: number): Mesh => {
   if (side < 0) m.flip();
   return m.outline(0).move(EYE[0] * side, EYE[1], EYE[2]);
 };
+const TEAR = blend(C.eyeWhite, C.lips, 0.7);
 /** Gives the edge of the opening its thickness, down to the ball. */
 const rims = (m: Mesh): void => {
   const sides = new Map<string, [number, number]>();
@@ -157,7 +159,7 @@ const rims = (m: Mesh): void => {
   };
   for (const [a, b] of sides.values()) {
     const ax = Math.abs(m.p[a * 3] + m.p[b * 3]) / 2;
-    m.quad(b, a, under(a), under(b), above(a) && above(b) && (ax > 41 || ax < 22) ? C.brow : C.skinDeep, 180);
+    m.quad(b, a, under(a), under(b), ax < 22 ? TEAR : above(a) && above(b) && ax > 41 ? C.brow : C.skinDeep, 180);
   }
 };
 
@@ -193,7 +195,9 @@ const neck = (): Mesh => {
 
 const near = (p: Vec3): boolean => p[2] > 60;
 const NOSTRIL = 0x5b332f;
-const STUBBLE = blend(C.skin, C.hair, 0.085);
+const STUBBLE = blend(C.skin, C.hair, 0.12);
+const LID = blend(C.skin, C.skinDeep, 0.5);
+const UNDER = blend(C.skin, C.skinDeep, 0.28);
 /** Paints what other parts keep the light from, for a light from above and in front, so it holds wherever the sun is. */
 const shade = (m: Mesh, over: Bvh, where: (p: Vec3) => boolean, held: Set<number>): void => {
   const lights = [-0.35, 0.35].map((x) => norm([0, 0, 0] as Vec3, [x, 0.75, 0.62]));
@@ -208,13 +212,16 @@ export const visage = (hair: Mesh): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh
   };
   shade(m, new Bvh(hair), (p) => p[2] > 50 && p[1] > 24, held);
   trim(m, (p) => scalp(...p), { inside: C.hair, held, place: onSkin });
+  paint(stubble, STUBBLE, (p) => p[2] > 20);
+  paint(lidded, LID);
+  paint((ax, y) => Math.max(y - lidLow(ax) - 1, bag(ax) - y, INNER + 1.4 - ax, ax - 46), UNDER);
   paint(brow, C.brow);
   // each lip by itself, so that the edges run along the crease between them
-  paint((ax, y) => Math.max(y - upper(ax), meet(ax) - y, ax - CORNER), C.lips);
+  paint((ax, y) => Math.max(y - upper(ax), meet(ax) - y, ax - CORNER), C.lipTop);
   paint((ax, y) => Math.max(y - meet(ax), lower(ax) - y, ax - CORNER), C.lips);
   paint(beard, STUBBLE);
   // nostrils, under the wings
-  paint((ax, _, z) => Math.hypot((ax - 6.6 + (z - 109) * 0.28) / 2.5, (z - 110) / 4.6) - 1, NOSTRIL, (p) => p[1] < -44 && p[1] > -53 && p[2] > 104 && p[2] < 117 && Math.abs(p[0]) < 13);
+  paint((ax, y, z) => Math.max((Math.hypot((ax - 9.4 + (z - 113) * 0.42) / 3.4, (z - 113) / 6) - 1) * 3, y - base(ax) - 2.3), NOSTRIL, (p) => p[1] < -37 && p[1] > -49 && p[2] > 106 && p[2] < 121 && Math.abs(p[0]) < 15);
   trim(m, (p) => opening(Math.abs(p[0]), p[1]), { drop: true, where: near, held, place: onSkin });
   tidied(m);
   rims(m);
@@ -222,15 +229,20 @@ export const visage = (hair: Mesh): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh
 
   // where the lips meet, with the start of a smile
   pen(m, span(26, -CORNER - 1.6, CORNER + 1.6, (x) => (Math.abs(x) > CORNER ? meet(CORNER) + (Math.abs(x) - CORNER) * 0.7 : meet(Math.abs(x)))), (t) => 0.2 + 0.7 * Math.sin(Math.PI * t) ** 0.6);
-  pen(m, span(6, -9, 9, (x) => -87 + x * x * 0.014), swell(0.35));
+  // a mole over the right brow
+  pen(m, [[-2.7, 42.2], [-2.1, 42.2]], () => 1.5);
+  pen(m, span(6, -9, 9, (x) => -82 + x * x * 0.014), swell(0.3));
   for (const s of [1, -1]) {
     pen(m, span(18, INNER + 0.4, OUTER + 2.6, (x) => (x > OUTER ? lidTop(OUTER) + (x - OUTER) * 0.1 : lidTop(x))), (t) => 0.2 + 0.4 * step(0, 0.35, t) - 0.45 * step(0.85, 1, t), s);
-    pen(m, span(12, 20, 46.5, (x) => lidTop(x) + 3.4 - 1.6 * step(36, 47, x) - 1.2 * step(26, 19, x)), swell(0.32, 0.6), s);
+    pen(m, span(12, 20, 46.5, fold), swell(0.42, 0.6), s);
+    pen(m, span(10, 19, 43, bag), swell(0.26, 0.4), s);
+    // the hairs at the start of the brow stand up
+    for (const [x, y, dx, dy] of [[8.6, 15.6, 0.7, 5], [10, 15.6, 1.2, 6.6], [11.4, 17.8, 1.8, 6.4], [13.2, 20.6, 2.4, 5.2], [15.6, 23, 3, 3.9], [19, 25.2, 3.4, 2.5]]) pen(m, [[x, y], [x + dx * 0.4, y + dy * 0.55], [x + dx, y + dy]], (t) => 0.42 * (1 - t) + 0.04, s);
     pen(m, span(8, 30, OUTER, (x) => lidLow(x)), swell(0.25, 0.7), s);
     // the corner of a smile
-    pen(m, [[27.4, -61.6], [28.7, -63.6], [29.1, -66], [28.4, -68.6]], swell(0.4), s);
+    pen(m, [[26.4, -57], [27.6, -59], [28, -61.4], [27.3, -64]], swell(0.36), s);
     // round the wing of the nose
-    pen(m, [[14.2, -35.6], [16.6, -37.6], [18.2, -40.6], [18.6, -44], [17.4, -47.4], [15, -49.2]], swell(0.45, 0.6), s);
+    pen(m, [[14.4, -25.6], [16.4, -28.6], [17.7, -32], [18, -35.6], [17, -38.6], [14.9, -40.6]], swell(0.5, 0.55), s);
   }
   return { skin: m, neck: neck(), balls: [eyeball(1), eyeball(-1)], lids: lid(1).add(lid(-1)) };
 };

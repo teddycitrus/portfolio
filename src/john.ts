@@ -3,16 +3,16 @@
 // A few things that move smoothly say all there is to a pose: where the hips are, how far the back leans, where the hands
 // go, what the eyes are on. The limbs follow by reaching. There is one set of those for passing, one for standing with the
 // ball under an arm and one for having it in both hands, and John is always at one of them or on the way to another.
-import { ARM_L, ARM_R, BONE, COUNT, JOINTS, LEG_L, LEG_R, place, placed, reach, rest, rows, turnTo } from './bones.ts';
+import { ARM_L, ARM_R, BONE, COUNT, HAND, JOINTS, LEG_L, LEG_R, place, placed, reach, rest, rows, turnTo } from './bones.ts';
 import type { Item } from './gl/renderer.ts';
-import { AXES, DEG, TAU, type Quat, type V, type Vec3, add, clamp, cross, dot, ease, lerp, mad, mat4, mix, mmul, modelMatrix, norm, qaxis, qbasis, qmul, qnorm, rotate, set, smooth, sub, unrotate, v3 } from './math.ts';
+import { AXES, DEG, TAU, type Quat, type V, type Vec3, add, clamp, cross, dist, dot, ease, lerp, mad, mat4, mix, mmul, modelMatrix, norm, qaxis, qbasis, qmul, qnorm, rotate, scale, set, smooth, sub, unrotate, v3 } from './math.ts';
 
 /** Seconds from one touch of the ball to the next: the beat of the music. */
 const BEAT = 1.2;
 const GRAVITY = 9.81;
 export const BALL = 0.108;
 /** Degrees the lids turn to close the eyes. */
-const SHUT = 47;
+const SHUT = 50;
 /** Middle of the ball when it meets the forearms, and when it is in both hands. */
 const TOUCH: Vec3 = [0, 1.17, 0.5];
 const HANDS: Vec3 = [0, 1.2, 0.38];
@@ -30,8 +30,8 @@ const [NEAR, GONE, PASSES] = [15, 30, 16];
 const STAND = 7;
 
 /** What a pose is made of, one number or three for each. */
-const [ROOT, LEAN, BEND, HIP, WRIST_L, WRIST_R, ELBOW_L, ELBOW_R, FLEX_L, FLEX_R, TWIST_L, TWIST_R, CURL_L, CURL_R, HELD, FOOT_L, FOOT_R, SHRUG, ALL] =
-  [0, 3, 4, 5, 6, 9, 12, 15, 18, 19, 20, 21, 22, 23, 24, 27, 30, 33, 34];
+const [ROOT, LEAN, BEND, HIP, WRIST_L, WRIST_R, ELBOW_L, ELBOW_R, FLEX_L, FLEX_R, TWIST_L, TWIST_R, CURL_L, CURL_R, HELD, FOOT_L, FOOT_R, SHRUG, GRIP, ALL] =
+  [0, 3, 4, 5, 6, 9, 12, 15, 18, 19, 20, 21, 22, 23, 24, 27, 30, 33, 34, 35];
 const put = (s: Float64Array, at: number, x: number, y: number, z: number): void => {
   s[at] = x;
   s[at + 1] = y;
@@ -53,13 +53,40 @@ const along = (keys: Keys, t: number): number => {
   return ((2 * u - 3) * u * u + 1) * much(i) + ((u - 2) * u + 1) * u * m + (3 - 2 * u) * u * u * much(i + 1) + (u - 1) * u * u * k;
 };
 /* One beat of passing; the ball lands at 0. How low the hips are, how far the bow goes from them and from the back, and
-   how far the wrists are above, in front of and apart from where they are then. */
+   how far the wrists are above and in front of where they are then. */
 const SINK: Keys = [[0, -0.115], [0.16, -0.03], [0.45, -0.035], [0.78, -0.12], [0.92, -0.145]];
 const BOW: Keys = [[0, 13], [0.16, 6], [0.45, 7], [0.8, 14], [0.92, 15.5]];
 const CURVE: Keys = [[0, 11], [0.16, 4], [0.5, 5], [0.9, 13]];
 const RISE: Keys = [[0, 0], [0.14, 0.13], [0.4, -0.05], [0.7, -0.14], [0.9, -0.075]];
 const REACH: Keys = [[0, 0], [0.14, -0.02], [0.45, -0.09], [0.8, -0.015]];
-const APART: Keys = [[0, 0], [0.18, 0], [0.5, 1], [0.8, 0.12], [0.9, 0]];
+
+/* The grip for passing: the right hand is a fist, the left one lies round it, the thumbs side by side on top. All of it in
+   axes of its own: to the left, up, and along the arms. */
+/** From the middle between the wrists to the left one. */
+const APART: Vec3 = [0.0574, -0.0015, 0.0037];
+/** How straight the arms are, 1 is all the way, and from where on they get there ever slower. */
+const [STRAIGHT, NEARLY] = [0.997, 0.95];
+/** Length of an arm, from the shoulder to the wrist. */
+const ARM = dist(JOINTS[BONE.armL], JOINTS[BONE.foreL]) + dist(JOINTS[BONE.foreL], JOINTS[BONE.handL]);
+/** How much further than the arms the collarbones turn to take the shoulders along. */
+const AIM = 1.1;
+/** The turn of a hand, a mirror image for the right one, from degrees round the three axes, one after the other. */
+const wrapped = (side: number, x: number, y: number, z: number): Quat => {
+  const turn = (axis: number, deg: number): Quat => qaxis([0, 0, 0, 1], AXES[axis], deg * DEG);
+  const [along, thumb, back] = HAND.map((v): Vec3 => [v[0] * side, v[1], v[2]]);
+  const [a, b, c, w] = qbasis([0, 0, 0, 1], scale(v3(), back, side), thumb, along);
+  return qmul([0, 0, 0, 1], qmul([0, 0, 0, 1], turn(2, z), qmul([0, 0, 0, 1], turn(1, y), turn(0, x))), [-a, -b, -c, w]);
+};
+/** Closes the fingers by so many degrees; `slant` is how much further out the joints of the first finger are. */
+const closed = (side: number, deg: number, slant = 0): Quat => {
+  const n = norm(v3(), mad(v3(), HAND[1], HAND[0], slant));
+  return qaxis([0, 0, 0, 1], [-n[0], -n[1] * side, -n[2] * side], deg * DEG);
+};
+const FIST = [
+  { hand: wrapped(1, 26.1, -11.5, 7.6), fingers: closed(1, 46.5), tips: closed(1, -20.4, 0.17) },
+  { hand: wrapped(-1, 37.7, 9, 16.8), fingers: closed(-1, 57), tips: closed(-1, 64.9, 0.17) },
+];
+const OPEN_TIPS: Quat = [0, 0, 0, 1];
 
 /** What takes the right hand from hanging down to a wave: the fingers up and the palm to the front. */
 const OPEN = ((): Quat => {
@@ -121,6 +148,10 @@ export const createJohn = (body: Item, ball: Item): John => {
   let spin = 0;
 
   const [a, b, d, eyes, held] = [v3(), v3(), v3(), v3(), v3()];
+  /** the axes of the grip, its middle, and the turn they make */
+  const [level, over, ahead, clasp] = [v3(), v3(), v3(), v3()];
+  const wrist = v3();
+  const clasped: Quat = [0, 0, 0, 1];
   const [q, yaw] = [[0, 0, 0, 1] as Quat, [0, 0, 0, 1] as Quat];
   const local = mat4();
 
@@ -157,14 +188,15 @@ export const createJohn = (body: Item, ball: Item): John => {
     s[HIP] = 0;
     s[SHRUG] = 14;
     // the wrists are past the spot where the ball lands on the forearms
-    const [up, out, apart] = [along(RISE, t), along(REACH, t), along(APART, t)];
-    put(s, WRIST_L, x + 0.034 + 0.1 * apart, TOUCH[1] - 0.17 + up, TOUCH[2] + 0.035 + z + out);
-    put(s, WRIST_R, x - 0.034 - 0.1 * apart, TOUCH[1] - 0.17 + up, TOUCH[2] + 0.035 + z + out);
-    put(s, ELBOW_L, 0.55, -1, 0);
-    put(s, ELBOW_R, -0.55, -1, 0);
-    s[FLEX_L] = s[FLEX_R] = 14 * (1 - apart);
+    const [up, out] = [along(RISE, t), along(REACH, t)];
+    put(s, WRIST_L, x - 0.005 + APART[0], TOUCH[1] - 0.184 + up, TOUCH[2] + 0.035 + z + out);
+    put(s, WRIST_R, x - 0.005 - APART[0], TOUCH[1] - 0.184 + up, TOUCH[2] + 0.035 + z + out);
+    put(s, ELBOW_L, 0.35, -1, 0);
+    put(s, ELBOW_R, -0.35, -1, 0);
+    s[FLEX_L] = s[FLEX_R] = 0;
     s[TWIST_L] = s[TWIST_R] = 0;
-    s[CURL_L] = s[CURL_R] = 50;
+    s[CURL_L] = s[CURL_R] = 30;
+    s[GRIP] = 1;
     put(s, HELD, x, TOUCH[1], TOUCH[2] + z);
     put(s, FOOT_L, 0.235, 0, 0.09);
     put(s, FOOT_R, -0.235, 0, -0.07);
@@ -226,6 +258,31 @@ export const createJohn = (body: Item, ball: Item): John => {
     const o = qaxis(turns[bone], norm(d, sub(d, JOINTS[bone], JOINTS[bone - 1])), side * twist * DEG);
     qmul(o, o, qaxis(q, AXES[2], -side * flex * DEG));
     qaxis(turns[bone + 1], AXES[2], -side * curl * DEG);
+  };
+  /** Where the grip is when straight arms point to the middle of `goal`, which is between the wrists. */
+  const grasp = (goal: V): void => {
+    mix(b, now.at[BONE.armL], now.at[BONE.armR], 0.5);
+    norm(ahead, sub(ahead, goal, b));
+    rotate(level, AXES[0], yaw);
+    norm(level, mad(level, level, ahead, -dot(level, ahead)));
+    cross(over, ahead, level);
+    qbasis(clasped, level, over, ahead);
+    let far = 9;
+    for (let i = 0; i < 2; i += 1) {
+      sub(a, apart(i), sub(d, now.at[i ? BONE.armR : BONE.armL], b));
+      const k = dot(a, ahead);
+      far = Math.min(far, Math.sqrt(Math.max(0, k * k - dot(a, a) + (ARM * STRAIGHT) ** 2)) - k);
+    }
+    mad(clasp, b, ahead, far);
+  };
+  /** From the middle of the grip to a wrist. */
+  const apart = (i: number): Vec3 => rotate(wrist, scale(wrist, APART, i ? -1 : 1), clasped);
+  /** Keeps what a hand reaches for within reach, so that the elbow does not snap when the arm is straight. */
+  const within = (o: Vec3, shoulder: V): Vec3 => {
+    const far = dist(o, shoulder) / ARM;
+    if (far < NEARLY) return o;
+    const give = STRAIGHT - NEARLY;
+    return mix(o, shoulder, o, (NEARLY + give * (1 - Math.exp((NEARLY - far) / give))) / far);
   };
   /** Critically damped, exact for any step. */
   const follow = (i: number, goal: number, tau: number, h: number): number => {
@@ -331,14 +388,27 @@ export const createJohn = (body: Item, ball: Item): John => {
 
     /* ---------- arms and legs ---------- */
 
-    bend(BONE.collarL, 0, -m[SHRUG], 0.6 * breath);
-    bend(BONE.collarR, 0, m[SHRUG], -0.6 * breath - 12 * wave * still);
+    const grip = smooth(0.3, 1, m[GRIP]);
+    // the shoulders turn with the arms, and the left wrist is a little ahead of the right one
+    const aim = (grip * AIM * Math.atan2((m[WRIST_L] + m[WRIST_R]) / 2 - m[ROOT], (m[WRIST_L + 2] + m[WRIST_R + 2]) / 2 - m[ROOT + 2])) / DEG;
+    bend(BONE.collarL, 0, aim - m[SHRUG] - 3 * grip, 0.6 * breath);
+    bend(BONE.collarR, 0, aim + m[SHRUG], -0.6 * breath - 12 * wave * still);
     hand(BONE.handL, 1, m[FLEX_L], m[TWIST_L], m[CURL_L]);
     hand(BONE.handR, -1, m[FLEX_R], m[TWIST_R], m[CURL_R]);
     place(now, pose, BONE.neck, BONE.pelvisR);
+    if (grip) grasp(rotate(clasp, set(clasp, (m[WRIST_L] + m[WRIST_R]) / 2, (m[WRIST_L + 1] + m[WRIST_R + 1]) / 2, (m[WRIST_L + 2] + m[WRIST_R + 2]) / 2), yaw));
     for (let i = 0; i < 2; i += 1) {
       const [w, e] = [WRIST_L + i * 3, ELBOW_L + i * 3];
-      reach(now, pose, i ? ARM_R : ARM_L, rotate(a, set(a, m[w], m[w + 1], m[w + 2]), yaw), rotate(b, set(b, m[e], m[e + 1], m[e + 2]), yaw));
+      rotate(a, set(a, m[w], m[w + 1], m[w + 2]), yaw);
+      within(a, now.at[i ? BONE.armR : BONE.armL]);
+      if (grip) mix(a, a, add(wrist, apart(i), clasp), grip);
+      reach(now, pose, i ? ARM_R : ARM_L, a, rotate(b, set(b, m[e], m[e + 1], m[e + 2]), yaw));
+      const palm = i ? BONE.handR : BONE.handL;
+      if (grip) {
+        turnTo(pose, now, palm, nlerp(q, now.turn[palm], qmul(q, clasped, FIST[i].hand), grip));
+        nlerp(turns[palm + 1], turns[palm + 1], FIST[i].fingers, grip);
+      }
+      nlerp(turns[palm + 2], OPEN_TIPS, FIST[i].tips, grip);
       if (i && wave) {
         // rocks to and fro from the wrist
         qmul(q, yaw, qmul(q, qaxis(q, AXES[2], (4 + 15 * Math.sin((time * 2.1 - 0.09) * TAU)) * DEG), OPEN));

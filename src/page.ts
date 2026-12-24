@@ -45,12 +45,16 @@ export const createPage = (on: On) => {
 
   /* ---------- labels in the world ---------- */
 
+  /** the label the pointer is on */
+  let over: string | null = null;
   const tags = new Map(
     [...places, ...stops].map((s) => {
       const el = document.createElement('a');
       el.href = `#${s.id}`;
       el.tabIndex = -1;
       el.textContent = s.label;
+      el.addEventListener('pointerenter', () => (over = s.id));
+      el.addEventListener('pointerleave', () => (over = null));
       get('tags').append(el);
       return [s.id, { el, x: -1e4, y: -1e4, on: false, tip: false, off: false, half: 0 }];
     }),
@@ -62,7 +66,10 @@ export const createPage = (on: On) => {
   const tag = (id: string, x = 0, y = 0, visible = false, tip = false, way?: number): void => {
     const t = tags.get(id)!;
     if (t.on !== visible) t.el.classList.toggle('on', (t.on = visible));
-    if (!visible) return;
+    if (!visible) {
+      if (over === id) over = null;
+      return;
+    }
     if (t.tip !== tip) t.el.classList.toggle('tip', (t.tip = tip));
     if (t.off !== (way !== undefined)) {
       t.el.classList.toggle('off', (t.off = way !== undefined));
@@ -276,6 +283,7 @@ export const createPage = (on: On) => {
     known,
     tag,
     half,
+    over: () => over,
     light,
     show,
     attend,

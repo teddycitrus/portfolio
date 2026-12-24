@@ -79,6 +79,6 @@ const shoe = (): Mesh => {
 
 export const shoes = (): Mesh => {
   const left = shoe();
-  const tie = (p: Vec3): number => skin('toesL', 1 - smooth(0.09, 0.135, p[2]));
+  const tie = (): number => skin('footL');
   return new Mesh().add(left.clone().bind(tie), left.mirrored('x').bind(other(tie)));
 };

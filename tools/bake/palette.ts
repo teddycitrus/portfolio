@@ -64,7 +64,8 @@ export const C = {
   // john: skin, black hair, open brown hoodie with a woolly lining, white tee, black cargos
   skin: 0xc48a61,
   skinDeep: 0xa1684a,
-  lips: 0xab6a54,
+  lips: 0xb96f5f,
+  lipTop: 0x95594a,
   brow: 0x2a2233,
   eyeWhite: 0xf4ece0,
   iris: 0x3a2520,

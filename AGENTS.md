@@ -17,13 +17,14 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 - No runtime dependencies, no image textures, no audio files. A new one needs a measured reason.
 - All words live in `src/content.json`; `tools/page.ts` writes them into the page at build time. No copy in scripts.
 - Nothing is created, compiled or downloaded in flight. Everything is on the graphics card before the first flight. Code that runs for every item of every frame makes no arrays, vectors or closures of its own.
-- Tempo is in the middle and the projects go round it. Every body holds something to read, the opening screen offers `explore` and `read` side by side, and there is always a name or a panel on the screen.
+- Tempo is in the middle and the projects go round it. Every body holds something to read, the opening screen offers `explore` and `read` side by side, and when nothing is in view the edge of the screen tells where the nearest thing is.
+- Names in the world stay hidden until the pointer is on a world or beside it, one at a time. Touch screens have nothing to point with and show them all.
 - One look: `src/gl/look.ts` holds the constants, `tools/bake/palette.ts` the colours, `tools/bake/GUIDE.md` the modelling rules. A new landmark is modelled on references and looked at from every side.
 - One hint at a time, no captions that repeat a title, nothing that frames the view except the visitor's own hands in the lower corners, which go wherever there is something to read.
 - The visitor turns the view, nothing else does. It leans only while it turns, and with reduced motion it neither leans nor bobs and John stands still.
 - Feedback is often dictated. Check odd nouns against the names in `src/content.json` before building anything.
 - John was modelled after private photographs. They are not in the repository and stay out of it.
-- John's face is settled. The hair is parted in the middle and lies flat, the ears lie close. Change only the part that was named.
+- John's face is measured, in millimetres from the point between the pupils, and settled. The hair is parted in the middle and lies flat, the ears lie close. Change only the part that was named.
 - The icon is the JM monogram with its orbit, in every size in `public/`. `planet.svg` belongs to the 404 page.
 - Music is slow and soft: no drums, no noise beds, no sustained drone.
 - A drawing pass sets all the state it depends on, and never counts on what the one before left behind.
