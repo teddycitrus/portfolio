@@ -267,7 +267,7 @@ Measured with `npm run measure` at 1440x900 and 1.5 pixels per point, on a lapto
 
 | | |
 |---|---|
-| Downloaded before the first click | 503 KB in 5 files |
+| Downloaded before the first click | 499 KB in 5 files |
 | Downloaded after it | two video stills, 24 KB |
 | Opening screen painted | 0.1 s |
 | All five places there | 0.3 s, or 0.6 s in a browser that has just been started |

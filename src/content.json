@@ -1,6 +1,7 @@
 {
   "profile": {
     "name": "John Mannully",
+    "greeting": "hi",
     "role": "Full-stack and AI developer",
     "location": "Ontario, Canada",
     "email": "johnmannul@gmail.com",

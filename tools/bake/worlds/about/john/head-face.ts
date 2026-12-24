@@ -61,9 +61,11 @@ const seed = (n: number): Mesh => {
 /** How long an edge may be here, and how far the surface may turn along it. */
 const grain = (x: number, y: number, z: number): [number, number] => {
   const ax = Math.abs(x);
+  // the line of the part
+  if (ax < 7 && y > 60 && z > -46) return [5, 0.7];
   if (scalp(x, y, z) < -9 || z < -30) return [40, 1];
   if (z < 24) return [28, 0.75];
-  if (z > 46 && ax < 62 && Math.abs(brow(ax, y)) < 2.5) return [ax < 17 || ax > 48 ? 4 : 8, 0.7];
+  if (z > 34 && ax < 62 && Math.abs(brow(ax, y)) < 2.5) return [ax < 17 || ax > 48 ? 4 : 8, 0.7];
   if (z > 70) {
     if (ax < 14 && y > -47 && y < -34 && z > 99) return [2.7, 0.4];
     if (ax < 60 && Math.abs(opening(ax, y)) < 3) return [4, 0.65];
@@ -74,7 +76,7 @@ const grain = (x: number, y: number, z: number): [number, number] => {
   }
   if (y < -84 && z > 78) return [8, 0.5];
   if (y < -84) return [16, 0.9];
-  if (z > 46 && y > 24 && y < 44) return [6, 0.6];
+  if (z > 46 && y > 18 && y < 78) return [7, 0.6];
   if (y > 24 && z > 66) return [15, 0.6];
   return [12, 0.55];
 };
@@ -202,7 +204,7 @@ const STUBBLE = blend(blend(C.skin, C.skinDeep, 0.36), C.hair, 0.04);
 const TIRED = blend(C.skin, C.skinDeep, 0.6);
 const FADE = blend(C.skin, C.hair, 0.55);
 /** Lower edge of the shade the fringe throws on the forehead, wherever the sun is. */
-const FRINGE = curve([[-62, 27], [-44, 30], [-30, 31.5], [-17, 33], [-6, 37], [2, 39.5], [9, 36], [21, 32], [33, 30.5], [47, 29], [62, 26]]);
+const FRINGE = curve([[-62, 27.5], [-47, 29.5], [-38, 36], [-28, 50], [-18, 61], [-8, 67], [0, 70], [8, 67], [17, 61], [27, 50], [37, 36], [46, 29.5], [62, 27.5]]);
 /** Face and skull without hair and ears, in millimetres from the middle between the eyes. */
 export const visage = (): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh]; lids: Mesh } => {
   const m = skull();
@@ -210,7 +212,7 @@ export const visage = (): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh]; lids: M
   const paint = (field: (ax: number, y: number, z: number) => number, color: Color, where: (p: Vec3) => boolean = near): void => {
     trim(m, (p) => field(Math.abs(p[0]), p[1], p[2]), { inside: color, where, held, place: onSkin });
   };
-  trim(m, (p) => FRINGE(p[0]) + 0.9 * Math.sin(p[0] * 0.42) - p[1], { inside: C.skinDeep, where: (p) => p[2] > 46 && p[1] > 20, held, place: onSkin });
+  trim(m, (p) => FRINGE(p[0]) + 0.9 * Math.sin(p[0] * 0.42) - p[1], { inside: C.skinDeep, where: (p) => p[2] > 40 && p[1] > 12, held, place: onSkin });
   trim(m, (p) => scalp(...p) - 5, { inside: FADE, where: (p) => p[2] < 34, held, place: onSkin });
   trim(m, (p) => scalp(...p), { inside: C.hair, held, place: onSkin });
   paint((ax, y) => {
@@ -218,7 +220,7 @@ export const visage = (): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh]; lids: M
     const round = Math.sin(Math.PI * (0.12 + 0.8 * t));
     return Math.max(y - lidTop(ax) - 4.6 * round, lidLow(ax) - 5.6 * round * (1.15 - 0.4 * t) - y, INNER - 1.4 - ax, ax - OUTER - 2.4);
   }, TIRED);
-  paint(brow, C.brow, (p) => p[2] > 46);
+  paint(brow, C.brow, (p) => p[2] > 34);
   paint(beard, STUBBLE);
   // each lip by itself, so that the edges run along the crease between them
   paint((ax, y) => Math.max(y - upper(ax), meet(ax) - y, ax - CORNER), C.lipsDeep);

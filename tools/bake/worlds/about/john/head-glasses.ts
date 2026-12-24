@@ -76,7 +76,7 @@ const bridge = (): Mesh => {
 };
 export const glasses = (): Mesh => {
   // the arm starts broad at the hinge, passes the temple and rests on the ear
-  const arm: Vec3[] = [[58.6, 11, 104.2], [62.4, 11, 101.6], [65.4, 10.6, 95], [68, 9.4, 70], [71.2, 6.6, 34], [72, 3, 8], [69, -2.6, -11], [65, -15, -21]];
+  const arm: Vec3[] = [[58.6, 11, 104.2], [62.4, 11, 101.6], [65.4, 10.6, 95], [68, 9.4, 70], [71.2, 6.6, 34], [71, 3, 8], [67, -2.6, -11], [62.5, -15, -21]];
   const one = side().add(tube(arm, (t) => 1.35 - 0.45 * t, 4, C.frame, { flat: 2.1, smooth: 180 }));
   arm.slice(2, 5).forEach((p, i) => one.s.push({ a: [p[0] + 1.3, p[1] + 1, p[2]], b: [arm[i + 3][0] + 1.2, arm[i + 3][1] + 1, arm[i + 3][2]], wa: 0.5, wb: 0.5 }));
   return one.add(one.clone().scale(-1, 1, 1), bridge()).outline(0);

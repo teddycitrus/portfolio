@@ -33,7 +33,7 @@ interface Stop {
   content: Entry;
 }
 export interface Content {
-  profile: { name: string; role: string; location: string; email: string; links: Link[] };
+  profile: { name: string; greeting: string; role: string; location: string; email: string; links: Link[] };
   worlds: { id: string; title: string; stops: Stop[] }[];
 }
 
@@ -104,7 +104,7 @@ export const fill = (html: string, content: Content): string => {
     });
   const slots: Record<string, string> = {
     name: esc(profile.name),
-    role: esc(profile.role),
+    greeting: esc(profile.greeting),
     nav: `<ol>${all(worlds, (w) => `<li><a href="#${w.id}">${esc(w.title)}</a>${w.stops.length > 1 ? `<ol>${all(w.stops, (s) => `<li><a href="#${s.id}">${esc(s.label)}</a></li>`)}</ol>` : ''}</li>`)}</ol>`,
     side: sections(SIDE),
     work: sections(WORK),

@@ -13,12 +13,15 @@ const EDGE: readonly (readonly [u: number, v: number, roll: number, inner: numbe
 /** How wide and how high it is against the outline: broad, from just under the eyes to the height of the mouth. */
 const [U, V] = [1.12, 0.92];
 
+/** Degrees it stands off the head: it lies close. */
+const OUT = 15;
+
 export const ear = (side: number): Mesh => {
   const v = norm([0, 0, 0] as Vec3, [0.16, Math.cos(15 * DEG), -Math.sin(15 * DEG)]);
-  const out = norm([0, 0, 0] as Vec3, [Math.cos(37 * DEG), 0, Math.sin(37 * DEG)]);
+  const out = norm([0, 0, 0] as Vec3, [Math.cos(OUT * DEG), 0, Math.sin(OUT * DEG)]);
   const u = norm([0, 0, 0] as Vec3, cross([0, 0, 0] as Vec3, v, out));
   const n = cross([0, 0, 0] as Vec3, u, v);
-  const at = (a: number, b: number, c: number): Vec3 => [66 + u[0] * a * U + v[0] * b * V + n[0] * c, -29.5 + u[1] * a * U + v[1] * b * V + n[1] * c, -9 + u[2] * a * U + v[2] * b * V + n[2] * c];
+  const at = (a: number, b: number, c: number): Vec3 => [63.5 + u[0] * a * U + v[0] * b * V + n[0] * c, -29.5 + u[1] * a * U + v[1] * b * V + n[1] * c, -9 + u[2] * a * U + v[2] * b * V + n[2] * c];
   /** A loop the outline shrinks to round a point of the hollow, `high` above the plane of the ear. */
   const loop = (k: number, high: (roll: number, inner: number) => number, mu = -2, mv = 1): Vec3[] => EDGE.map(([a, b, roll, inner]) => at(mu + (a - mu) * k, mv + (b - mv) * k, high(roll, inner)));
   const rows = [
