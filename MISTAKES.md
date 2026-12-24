@@ -19,7 +19,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 
 - **Travel on rails from a lobby.** Planets were buttons; the visitor never flew. Rule: the visitor holds the controls, the autopilot is a shortcut.
 - **Hold the button to fly, steer with the distance from the middle.** Called hard to navigate and weird. Rule: gestures people know. Drag looks, a click goes there, the wheel is the next stop, keys fly.
-- **A view that follows an idle pointer.** It felt like drifting. Rule: nothing moves unless the visitor asked for it.
+- **A view that follows an idle pointer.** It felt like drifting. Rule: nothing moves unless the visitor asked for it. The one exception was asked for: a glance of a few degrees near the edges of the screen, which ends, leaves the course alone and goes back.
 - **A horizon that leans near planets.** Up stopped meaning up. Rule: the view is two angles, left-right and up-down.
 - **A view that never leans.** The answer to the entry above went too far: turning with the keys felt like sliding a camera. Rule: it leans for as long as a turn lasts and is level again after it. `node tools/walk.ts fly` checks both.
 - **Opening a panel because of a look.** Dragging the view past a landmark opened its panel over the view. Rule: a panel opens after a click, a link, the wheel, or going up to something by hand.

@@ -76,6 +76,11 @@ const range = (p: Page, what: string, ms: number): Promise<[number, number]> =>
   })`);
 /** How high the right side of the picture is: above 0 when the view leans to the left. */
 const LEAN = '(({ quat: [x, y, z, w] }) => 2 * (x * y + z * w))(site.cam)';
+/** How many degrees the eyes are off the course, to the right and up. */
+const GLANCE = `(() => {
+  const [a, b] = [site.cam.quat, site.flight.tilt].map(([x, y, z, w]) => [Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.asin(2 * (w * x - y * z))]);
+  return [b[0] - a[0], a[1] - b[1]].map((r) => (r * 180) / Math.PI);
+})()`;
 /** Distance to the nearest surface, straight down to the middle of what it belongs to. */
 const ROOM = "Math.min(...site.stage.hulls.map((h) => { const d = site.flight.pos.map((x, i) => x - h.pos[i]), r = Math.hypot(...d); return r - (r < h.top + 2 ? h.ground(d.map((x) => x / r)) : h.top); }))";
 /** On the ground of About: how high the eyes are over it, and the free room round the visitor. */
@@ -275,6 +280,18 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     await p.mouse('mouseMoved', 300, 700);
     await sleep(500);
     is('the pointer alone moves nothing', far(turned, await quat()) < 1e-3 && far(a, await pos(p)) < 0.5);
+    // near an edge the eyes turn a little that way, but not the course
+    const eyes = async (x: number, y: number): Promise<number[]> => {
+      await p.mouse('mouseMoved', x, y);
+      await sleep(1600);
+      return p.eval(GLANCE);
+    };
+    const near = (v: number[], right: number, up: number): boolean => Math.abs(v[0] - right) < 0.15 && Math.abs(v[1] - up) < 0.15;
+    for (const [side, x, y, right, up] of [['right', 1436, 450, 3, 0], ['left', 4, 450, -3, 0], ['top', 1000, 3, 0, 2], ['bottom', 720, 897, 0, -2], ['middle', 1000, 600, 0, 0]] as const) {
+      const v = await eyes(x, y);
+      is(`a glance to the ${side}`, near(v, right, up), v);
+    }
+    is('leaves the course alone', far(turned, await quat()) < 1e-3 && far(a, await pos(p)) < 0.5);
     await p.click(720, 160);
     await sleep(1600);
     const c = await pos(p);
@@ -296,6 +313,10 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
       await p.key('keyUp', 'w', 'KeyW');
       is('and is level after it', await until(p, level, 3000), await p.eval(LEAN));
     }
+    await click(p, '#nav a[href="#awards"]');
+    await until(p, `${open('award-hackcanada')} && !site.flight.busy`);
+    const held = await eyes(4, 450);
+    is('no glances beside an open panel', near(held, 0, 0), held);
   }],
   middle: [{}, '', async (p) => {
     await arrive(p);
@@ -702,6 +723,10 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     await sleep(300);
     const [least, most] = (await Promise.all([range(p, LEAN, 800), hold(p, 'a', 'KeyA', 700)]))[0];
     is('nothing leans in a turn', Math.max(-least, most) < 1e-3, [least, most]);
+    await p.mouse('mouseMoved', 4, 450);
+    await sleep(600);
+    const off: number[] = await p.eval(GLANCE);
+    is('nor glances to the side', Math.hypot(...off) < 0.01, off);
   }],
   shade: [{}, '', async (p) => {
     await arrive(p);

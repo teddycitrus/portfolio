@@ -3,7 +3,7 @@ import { type Score, createScore } from './audio/index.ts';
 import { type Flight, TUNING, createFlight } from './flight.ts';
 import { createInput } from './input.ts';
 import { PLACES, type PlaceId, offRing, placeOf } from './layout.ts';
-import { type Vec3, DEG, clamp, copy, dist, dot, ease, len, lerp, norm, rotate, smooth, sub, unrotate, v3 } from './math.ts';
+import { type Quat, type Vec3, AXES, DEG, clamp, copy, dist, dot, ease, len, lerp, norm, qaxis, qmul, rotate, smooth, sub, unrotate, v3 } from './math.ts';
 import { createPage } from './page.ts';
 import { Stage, type StopAt } from './stage.ts';
 
@@ -307,6 +307,7 @@ const frame = (now: number): void => {
     // whoever asked for less motion gets a view that neither leans nor bobs
     const view = calm.matches ? flight.quat : flight.tilt;
     for (let i = 0; i < 4; i += 1) cam.quat[i] = view[i];
+    peek(dt, flight);
     copy(vel, flight.vel);
   }
   copy(cam.pos, flight?.pos ?? home);
@@ -336,6 +337,31 @@ const frame = (now: number): void => {
     beat = 0;
     score?.update(weights, flight?.speed ?? 0);
   }
+};
+/**
+ * A glance at the edge of the screen the mouse is near, for whoever floats or flies about. It turns the eyes, not the
+ * course: right and up in radians, on the way and where the view is, and level again once the mouse leaves the edge.
+ */
+const glance = { toX: 0, toY: 0, x: 0, y: 0 };
+const PEEK = { x: 3 * DEG, y: 2 * DEG, from: 0.7, soft: 0.2 };
+const nod: Quat = [0, 0, 0, 1];
+const edge = (at: number, size: number): number => {
+  const off = (at / size) * 2 - 1;
+  return Math.sign(off) * smooth(PEEK.from, 1, Math.abs(off));
+};
+const peek = (dt: number, f: Flight): void => {
+  const loose = state === 'fly' && !docked && !going && !reading && !f.afoot && !calm.matches;
+  const m = loose ? input.mouse : null;
+  const k = calm.matches ? 1 : ease(dt, PEEK.soft);
+  // a drag has the view in hand
+  if (!m || !input.dragging) {
+    glance.toX += ((m ? edge(m.x, innerWidth) * PEEK.x : 0) - glance.toX) * k;
+    glance.toY += ((m ? edge(m.y, innerHeight) * -PEEK.y : 0) - glance.toY) * k;
+  }
+  glance.x += (glance.toX - glance.x) * k;
+  glance.y += (glance.toY - glance.y) * k;
+  qmul(cam.quat, qaxis(nod, AXES[1], -glance.x), cam.quat);
+  qmul(cam.quat, cam.quat, qaxis(nod, AXES[0], glance.y));
 };
 /** Moves the visitor's own arms, and lets the jets and the ground be heard. */
 let [bursts, landings] = [0, 0];

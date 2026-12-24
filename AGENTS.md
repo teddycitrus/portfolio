@@ -21,7 +21,7 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 - Names in the world stay hidden until the pointer is on a world or beside it, one at a time. Touch screens have nothing to point with and show them all.
 - One look: `src/gl/look.ts` holds the constants, `tools/bake/palette.ts` the colours, `tools/bake/GUIDE.md` the modelling rules. A new landmark is modelled on references and looked at from every side.
 - One hint at a time, no captions that repeat a title, nothing that frames the view except the visitor's own hands in the lower corners, which go wherever there is something to read.
-- The visitor turns the view, nothing else does. It leans only while it turns, and with reduced motion it neither leans nor bobs and John stands still.
+- The visitor turns the view, nothing else does. It leans only while it turns. In the air, with no panel open, the eyes turn up to 3 degrees toward an edge the mouse is near; the course stays. With reduced motion the view neither leans, bobs nor glances and John stands still.
 - Feedback is often dictated. Check odd nouns against the names in `src/content.json` before building anything.
 - John was modelled after private photographs. They are not in the repository and stay out of it.
 - John's face is measured, in millimetres from the point between the pupils, and settled. The hair is parted in the middle and lies flat, the ears lie close, and John is clean shaven: no stubble, no shadow over the lip, no mole on the forehead. Change only the part that was named.

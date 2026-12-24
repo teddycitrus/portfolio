@@ -188,7 +188,7 @@ Limits and fallbacks:
 
 - Without WebGL 2, a graphics card or script, or when the program or the worlds do not arrive, the same document shows as a page to read.
 - When the system takes the graphics card away, as phones do with tabs in the background, everything is put back onto it and the visitor is where they were.
-- With reduced motion turned on, trips are instant, the view neither leans nor bobs, John stands still and so does the ring.
+- With reduced motion turned on, trips are instant, the view neither leans, bobs nor glances, John stands still and so does the ring.
 - Sound never starts before the first click or key, sleeps when the tab is hidden and gets out of the way of videos.
 - Visitors cannot hit anything: speed falls with the distance to the nearest surface, and the part of a move that closes in too fast is taken out. On foot the same is done with a baked map of the free room round every spot.
 
@@ -239,6 +239,7 @@ Limits and fallbacks:
 | | Mouse and keys | Touch |
 |---|---|---|
 | Look round | drag; A, D or the left and right arrow keys turn | drag |
+| Glance to a side while flying | the mouse near that edge of the screen | |
 | Go somewhere | click it, its name or the menu | tap it, its name or the menu |
 | Next and previous in the same group | the links at the foot of the panel | the links at the foot of the panel |
 | Next and previous of all | wheel, Page Down, Page Up | |

@@ -39,6 +39,8 @@ export interface Input {
   readonly controls: Controls;
   /** pointer in CSS pixels, null when it is off the scene */
   readonly pointer: { x: number; y: number } | null;
+  /** the mouse wherever it is in the window, over the scene or over words; null for fingers */
+  readonly mouse: { x: number; y: number } | null;
   readonly dragging: boolean;
   /** seconds the visitor has spent looking round, moving and going up */
   readonly looked: number;
@@ -55,6 +57,7 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
   const down = new Set<string>();
   const fingers = new Map<number, { x: number; y: number }>();
   let pointer: { x: number; y: number } | null = null;
+  let mouse: { x: number; y: number } | null = null;
   let press: { id: number; at: number; x: number; y: number; touch: boolean; moved: boolean } | null = null;
   /** pixels dragged since the last frame, and how fast the view goes on after it is let go, pixels a second */
   const drag = { x: 0, y: 0 };
@@ -87,6 +90,7 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
     (document.activeElement as HTMLElement | null)?.blur();
   });
   window.addEventListener('pointermove', (e) => {
+    mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
     const f = fingers.get(e.pointerId);
     if (!f) {
       if (e.pointerType === 'mouse') pointer = e.target === canvas ? { x: e.clientX, y: e.clientY } : null;
@@ -115,7 +119,7 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  document.documentElement.addEventListener('pointerleave', () => fingers.size || (pointer = null));
+  document.documentElement.addEventListener('pointerleave', () => fingers.size || (pointer = mouse = null));
 
   /* ---------- the wheel ---------- */
 
@@ -191,6 +195,9 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
     controls,
     get pointer() {
       return pointer;
+    },
+    get mouse() {
+      return mouse;
     },
     get dragging() {
       return !!press?.moved;
