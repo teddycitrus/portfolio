@@ -76,6 +76,12 @@ export const createPage = (on: On) => {
     }
   };
 
+  /** Half the width of a label, with a little room beside it. */
+  const half = (id: string): number => {
+    const t = tags.get(id)!;
+    return t.off ? 70 : (t.half ||= t.el.offsetWidth / 2 + 8);
+  };
+
   /** Marks the label of what is under the pointer. */
   const light = (id: string | null): void => {
     for (const [k, t] of tags) t.el.classList.toggle('lit', k === id);
@@ -269,6 +275,7 @@ export const createPage = (on: On) => {
     },
     known,
     tag,
+    half,
     light,
     show,
     attend,

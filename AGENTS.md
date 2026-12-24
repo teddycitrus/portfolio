@@ -17,9 +17,12 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 - No runtime dependencies, no image textures, no audio files. A new one needs a measured reason.
 - All words live in `src/content.json`; `tools/page.ts` writes them into the page at build time. No copy in scripts.
 - Nothing is created, compiled or downloaded in flight. Everything is on the graphics card before the first flight. Code that runs for every item of every frame makes no arrays, vectors or closures of its own.
-- Every body holds something to read, the opening screen offers `explore` and `read` side by side, and there is always a name or a panel on the screen.
+- Tempo is in the middle and the projects go round it. Every body holds something to read, the opening screen offers `explore` and `read` side by side, and there is always a name or a panel on the screen.
 - One look: `src/gl/look.ts` holds the constants, `tools/bake/palette.ts` the colours, `tools/bake/GUIDE.md` the modelling rules. A new landmark is modelled on references and looked at from every side.
-- One hint at a time, no captions that repeat a title, nothing that frames the view except the boat at the bottom edge.
+- One hint at a time, no captions that repeat a title, nothing that frames the view except the visitor's own hands in the lower corners, which go wherever there is something to read.
+- The visitor turns the view, nothing else does. It leans only while it turns, and with reduced motion it neither leans nor bobs and John stands still.
+- Feedback is often dictated. Check odd nouns against the names in `src/content.json` before building anything.
+- John was modelled after private photographs. They are not in the repository and stay out of it.
 - Music is slow and soft: no drums, no noise beds, no sustained drone.
 - A drawing pass sets all the state it depends on, and never counts on what the one before left behind.
 - Shaders must be safe on Metal: never `pow()` a base that can be negative, never `normalize()` a vector that can be zero, never `atan(0, 0)`, no unrolled noise loops.
@@ -30,7 +33,10 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 | Path | What it does |
 |---|---|
 | `src/main.ts` | the loop, the state (`gate`, `launch`, `fly`, with or without the sheet), links, what the pointer hits, names in the world |
-| `src/flight.ts`, `src/input.ts` | how the boat flies, by hand and by itself; mouse, finger and keys |
+| `src/flight.ts`, `src/input.ts` | how the visitor flies, walks and is taken somewhere; mouse, finger and keys |
+| `src/land.ts`, `tools/bake/land.ts` | ground one can walk on: height and free room under every spot, and how they are measured |
+| `src/suit.ts` | the visitor's arms, the sticks of the jetpack and its small clouds |
+| `src/john.ts`, `src/bones.ts` | John at the net: what happens on each beat, the skeleton and how limbs reach |
 | `src/stage.ts`, `src/gl/` | the world on screen: file format, renderer, shaders, movement, the ring of projects |
 | `src/page.ts`, `src/style.css` | the sheet with all the words, the panel with a copy of one stop, names, hints |
 | `src/audio/` | the score and the effects, all worked out in the browser |

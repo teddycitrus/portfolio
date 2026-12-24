@@ -1,6 +1,6 @@
 // Draws the world straight to the canvas: one buffer, a handful of small programs, no passes in between.
-import { type Quat, TAU, type V, type Vec3, add, dist, mat4, mmul, modelMatrix, norm, perspective, qlook, set, sub, viewMatrix } from '../math.ts';
-import { DEFINES } from './look.ts';
+import { AXES, type Quat, TAU, type V, type Vec3, add, dist, mat4, mmul, modelMatrix, norm, perspective, qlook, set, sub, viewMatrix } from '../math.ts';
+import { DEFINES, LOOK, rgb } from './look.ts';
 import { DEPTH_F, DEPTH_V, DUST_F, DUST_V, SKY_F, SKY_V, SOLID_F, SOLID_V, STAR_F, STAR_V, STROKE_F, STROKE_V } from './shaders.ts';
 import type { Chunk, WorldFile } from './world.ts';
 
@@ -36,12 +36,22 @@ export interface Body {
   air?: { low: V; mid: V; top: V; /** haze per unit near the ground */ haze: number };
   /** colour and strength of the light its air catches at the edge */
   rim: [number, number, number, number];
-  /** drawn over everything else: the visitor's own boat */
+  /** drawn over everything else: the visitor's own suit */
   front?: boolean;
   /** toward its light, when that is not the sun */
   sun?: Vec3;
   /** how far from the viewer it begins */
   near?: number;
+}
+
+/** Something alive on a body. What it is made of moves all the time, and so do its shadows. */
+export interface Figure {
+  body: number;
+  items: Item[];
+  /** middle and half the side of the square its shadows are drawn in, and how far they are followed */
+  pos: Vec3;
+  reach: number;
+  deep: number;
 }
 
 /** One drawn thing: a chunk of the world file with a place of its own. */
@@ -55,6 +65,8 @@ export interface Item {
   scale: number;
   on?: Item;
   model: Float32Array;
+  /** the bones of a figure in the pose it has now, three rows of four numbers each */
+  bones?: Float32Array;
   visible: boolean;
   /** in the picture right now */
   shown: boolean;
@@ -102,6 +114,11 @@ interface Tile {
   home: Float32Array;
 }
 
+/** The pen of loose strokes, and the one for lines out in the open. */
+const INK = rgb(LOOK.ink);
+const LIGHT = rgb(LOOK.night);
+/** Side of the figure's sheet of shadows, in texels. */
+const LIVE = 1024;
 const NEAR = 0.3;
 const FAR = 6000;
 // smoothstep is only defined for rising edges; this one may also fall
@@ -111,7 +128,7 @@ float fade(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 
 `;
 const NOTHING: Tile = { rect: new Float32Array(4), mat: mat4(), home: mat4() };
 const FRAME = ['uVP', 'uEye', 'uView', 'uGaze', 'uUp', 'uAir', 'uThin', 'uAirLow', 'uAirMid', 'uAirTop'];
-const ITEM = ['uModel', 'uCorner', 'uWave'];
+const ITEM = ['uModel', 'uCorner', 'uWave', 'uBound', 'uBone'];
 
 /** Drivers that draw with the processor, on machines without a graphics card: two frames a second at best. */
 const SOFTWARE = /swiftshader|llvmpipe|basic render|software/i;
@@ -144,6 +161,12 @@ export class Renderer {
   private readonly proj = mat4();
   private readonly inv = mat4();
   private readonly tmp: Vec3 = [0, 0, 0];
+  private readonly down: Vec3 = [0, 0, 0];
+  private readonly turn: Quat = [0, 0, 0, 1];
+  /** for shadows: the flat view along the light, that in the world, and what takes the screen of it to 0..1 */
+  private readonly flat = mat4();
+  private readonly clip = mat4();
+  private readonly half = mat4();
   private readonly planes = new Float32Array(24);
   /** all items, as sorted for the last frame, and those of them in view */
   private readonly order: Item[] = [];
@@ -163,6 +186,8 @@ export class Renderer {
   private sheet: WebGLTexture | null = null;
   private wide: Tile[] = [];
   private close: Tile[][] = [];
+  figure: Figure | null = null;
+  private live: { sheet: WebGLTexture; buffer: WebGLFramebuffer; tile: Tile } | null = null;
   private pending: [WebGLProgram, string[], (p: Program) => void][] = [];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -170,6 +195,7 @@ export class Renderer {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance' });
     if (!gl || SOFTWARE.test(cardOf(gl))) throw new Error('no graphics card to draw with');
     this.gl = gl;
+    for (const i of [0, 5, 10, 12, 13, 14]) this.half[i] = 0.5;
     canvas.addEventListener('webglcontextlost', (e) => {
       // or it would never be given back
       e.preventDefault();
@@ -180,8 +206,8 @@ export class Renderer {
 
   /** All compiles are started before any is waited on, so the driver can do them side by side. */
   compile(): void {
-    this.program(SOLID_V, SOLID_F, [...FRAME, ...ITEM, 'uSun', 'uInk', 'uShadow', 'uWide', 'uClose', 'uWideTile', 'uCloseTile', 'uFog', 'uRim'], (p) => (this.solid = p));
-    this.program(STROKE_V, STROKE_F, [...FRAME, ...ITEM, 'uFog', 'uFar'], (p) => (this.stroke = p));
+    this.program(SOLID_V, SOLID_F, [...FRAME, ...ITEM, 'uSun', 'uInk', 'uShadow', 'uLiveShadow', 'uWide', 'uClose', 'uLive', 'uWideTile', 'uCloseTile', 'uLiveTile', 'uFog', 'uRim'], (p) => (this.solid = p));
+    this.program(STROKE_V, STROKE_F, [...FRAME, ...ITEM, 'uFog', 'uFar', 'uPen'], (p) => (this.stroke = p));
     this.program(SKY_V, SKY_F, [...FRAME, 'uInvVP'], (p) => (this.skyP = p));
     this.program(STAR_V, STAR_F, FRAME, (p) => (this.star = p));
     this.program(DUST_V, DUST_F, [...FRAME, 'uDrift', 'uBox'], (p) => (this.motes = p));
@@ -263,38 +289,23 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
-  /** Draws every body's shadows once. The sun never moves, and a body that does takes its shadows along. */
-  castShadows(): void {
+  /** An empty sheet for shadows, ready to be drawn into. */
+  private blank(w: number, h: number): { sheet: WebGLTexture; buffer: WebGLFramebuffer } {
     const { gl } = this;
-    // squares packed in rows, largest first
-    const jobs: { body: number; pos: Vec3; reach: number; size: number; tile: Tile; x: number; y: number }[] = [];
-    const add = (body: number, s: Shade): Tile => {
-      if (!s.size) return NOTHING;
-      const tile = { rect: new Float32Array(4), mat: mat4(), home: mat4() };
-      jobs.push({ body, ...s, tile, x: 0, y: 0 });
-      return tile;
-    };
-    this.wide = this.bodies.map((b, i) => add(i, { pos: b.pos, reach: b.reach, size: b.shadow }));
-    this.close = this.bodies.map((b, i) => b.close.map((s) => add(i, s)));
-    jobs.sort((a, b) => b.size - a.size);
-    const W = 4096;
-    let [x, y, row] = [0, 0, 0];
-    for (const j of jobs) {
-      if (x + j.size > W) [x, y, row] = [0, y + row, 0];
-      [j.x, j.y] = [x, y];
-      x += j.size;
-      row = Math.max(row, j.size);
-    }
-    const H = Math.max(1, y + row);
-    this.sheet = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.sheet);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT16, W, H);
+    const sheet = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, sheet);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT16, w, h);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    const fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.sheet, 0);
+    const buffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sheet, 0);
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
+    return { sheet, buffer };
+  }
+  /** Gets ready to draw depths alone. */
+  private begin(): void {
+    const { gl } = this;
     // the sky has been drawn by now and left writing of depths off, which stops a clear too
     gl.depthMask(true);
     gl.clearDepth(1);
@@ -305,40 +316,94 @@ export class Renderer {
     gl.cullFace(gl.BACK);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2, 2);
-    gl.enable(gl.SCISSOR_TEST);
     gl.useProgram(this.depth.id);
     gl.bindVertexArray(this.solidVao);
-    const [toClip, o, half] = [mat4(), mat4(), mat4()];
-    half[0] = half[5] = half[10] = half[12] = half[13] = half[14] = 0.5;
+  }
+  /** Looks along the light at a square round `pos`, `back` deep to either side of it, and sets `tile` to find things there. */
+  private aim(toClip: Float32Array, tile: Tile, pos: V, dir: V, reach: number, back: number, size: number): void {
+    const { half, flat, tmp } = this;
+    viewMatrix(this.view, set(tmp, pos[0] - dir[0] * back, pos[1] - dir[1] * back, pos[2] - dir[2] * back), qlook(this.turn, dir, Math.abs(dir[1]) < 0.9 ? AXES[1] : AXES[0]));
+    flat[0] = flat[5] = 1 / reach;
+    flat[10] = -1 / back;
+    flat[14] = -1;
+    mmul(toClip, flat, this.view);
+    mmul(tile.mat, half, toClip);
+    // lifts what is looked up by a texel and a half, and by what the depths are rounded to
+    tile.mat[14] -= (1.5 * (2 * reach)) / size / (2 * back) + 1.5 / 65536;
+  }
+
+  /** Draws the shadows of the figure as it is now. */
+  private castLive(): void {
+    const { gl, figure: f, live } = this;
+    if (!f || !live) return;
+    // out of sight, or too small to see any
+    live.tile.rect[2] = live.tile.rect[3] = f.items[0].far < 60 ? 1 : 0;
+    if (!live.tile.rect[2]) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, live.buffer);
+    gl.viewport(0, 0, LIVE, LIVE);
+    this.begin();
+    const b = this.bodies[f.body];
+    const sun = b.sun ?? this.toSun(b.pos);
+    this.aim(this.clip, live.tile, f.pos, set(this.down, -sun[0], -sun[1], -sun[2]), f.reach, f.deep, LIVE);
+    gl.uniformMatrix4fv(this.depth.u.uVP, false, this.clip);
+    for (const it of f.items) {
+      this.shape(this.depth.u, it);
+      gl.drawElements(gl.TRIANGLES, it.chunk.i[1], gl.UNSIGNED_INT, it.chunk.i[0] * 4);
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Draws every body's shadows once. The sun never moves, and a body that does takes its shadows along. */
+  castShadows(): void {
+    const { gl } = this;
+    const jobs: { body: number; pos: Vec3; reach: number; size: number; tile: Tile; x: number; y: number }[] = [];
+    const add = (body: number, s: Shade): Tile => {
+      if (!s.size) return NOTHING;
+      const tile = { rect: new Float32Array(4), mat: mat4(), home: mat4() };
+      jobs.push({ body, ...s, tile, x: 0, y: 0 });
+      return tile;
+    };
+    this.wide = this.bodies.map((b, i) => add(i, { pos: b.pos, reach: b.reach, size: b.shadow }));
+    this.close = this.bodies.map((b, i) => b.close.map((s) => add(i, s)));
+    // sides are powers of two: the largest first and laid out along a Z of Zs, squares leave no gaps between them
+    jobs.sort((a, b) => b.size - a.size);
+    const [W, CELL] = [4096, 256];
+    let [n, H] = [0, 1];
+    for (const j of jobs) {
+      for (let b = 0; b < 4; b += 1) {
+        j.x += (((n >> (2 * b)) & 1) * CELL) << b;
+        j.y += (((n >> (2 * b + 1)) & 1) * CELL) << b;
+      }
+      j.y += (n >> 8) * W;
+      n += (j.size / CELL) ** 2;
+      H = Math.max(H, j.y + j.size);
+    }
+    const { sheet, buffer } = this.blank(W, H);
+    this.sheet = sheet;
+    this.begin();
+    gl.enable(gl.SCISSOR_TEST);
     for (const j of jobs) {
       const b = this.bodies[j.body];
       j.tile.rect.set([j.x / W, j.y / H, j.size / W, j.size / H]);
       const dir = norm([0, 0, 0] as Vec3, sub([0, 0, 0] as Vec3, b.pos, this.sunPos));
-      const q = qlook([0, 0, 0, 1] as Quat, dir, Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
       // deep enough for the whole body, whatever small part of it the square covers
-      const back = b.reach * 1.1 + dist(j.pos, b.pos);
-      viewMatrix(this.view, [j.pos[0] - dir[0] * back, j.pos[1] - dir[1] * back, j.pos[2] - dir[2] * back], q);
-      o[0] = o[5] = 1 / j.reach;
-      o[10] = -1 / back;
-      o[14] = -1;
-      mmul(toClip, o, this.view);
-      mmul(j.tile.mat, half, toClip);
-      // lifts what is looked up by a texel and a half, and by what the depths are rounded to
-      j.tile.mat[14] -= (1.5 * (2 * j.reach)) / j.size / (2 * back) + 1.5 / 65536;
+      this.aim(this.clip, j.tile, j.pos, dir, j.reach, b.reach * 1.1 + dist(j.pos, b.pos), j.size);
       j.tile.home.set(j.tile.mat);
       gl.viewport(j.x, j.y, j.size, j.size);
       gl.scissor(j.x, j.y, j.size, j.size);
-      gl.uniformMatrix4fv(this.depth.u.uVP, false, toClip);
+      gl.uniformMatrix4fv(this.depth.u.uVP, false, this.clip);
       for (const it of this.items) {
-        if (it.body !== j.body || it.chunk.motion || it.chunk.on) continue;
+        if (it.body !== j.body || it.chunk.motion || it.chunk.on || it.chunk.live) continue;
         this.shape(this.depth.u, it);
         gl.drawElements(gl.TRIANGLES, it.chunk.i[1], gl.UNSIGNED_INT, it.chunk.i[0] * 4);
       }
     }
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.deleteFramebuffer(buffer);
+    this.live = { ...this.blank(LIVE, LIVE), tile: { rect: new Float32Array(4), mat: mat4(), home: mat4() } };
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteFramebuffer(fb);
   }
 
   /** Moves a body by `by` from where it was made, with everything on it and the light it has there. */
@@ -369,6 +434,7 @@ export class Renderer {
 
   draw(cam: Camera): void {
     const { gl, vp, seen } = this;
+    if (!this.gone) this.castLive();
     perspective(this.proj, cam.fov, this.width / this.height, NEAR, FAR, cam.shiftX, cam.shiftY);
     viewMatrix(this.view, cam.pos, cam.quat);
     mmul(vp, this.proj, this.view);
@@ -390,6 +456,9 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.sheet);
       gl.uniform1i(s.u.uShadow, 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.live?.sheet ?? null);
+      gl.uniform1i(s.u.uLiveShadow, 1);
     }
     for (let ink = 0; ink < 2; ink += 1) {
       if (!seen.length) break;
@@ -444,6 +513,7 @@ export class Renderer {
       if (it.body !== body) this.fog(r.u, (body = it.body));
       this.shape(r.u, it);
       gl.uniform1f(r.u.uFar, far);
+      gl.uniform3fv(r.u.uPen, it.chunk.light ? LIGHT : INK);
       gl.vertexAttribPointer(0, 4, gl.UNSIGNED_SHORT, true, 16, first * 16);
       gl.vertexAttribPointer(1, 4, gl.UNSIGNED_SHORT, true, 16, first * 16 + 8);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
@@ -473,6 +543,8 @@ export class Renderer {
 
   private shape(u: Uniforms, it: Item): void {
     const { gl } = this;
+    gl.uniform1f(u.uBound, it.bones ? 1 : 0);
+    if (it.bones) gl.uniform4fv(u.uBone, it.bones);
     gl.uniformMatrix4fv(u.uModel, false, it.model);
     gl.uniform4fv(u.uCorner, it.chunk.corner);
     const m = it.chunk.motion;
@@ -512,6 +584,9 @@ export class Renderer {
     gl.uniform4fv(u.uWideTile, wide.rect);
     gl.uniformMatrix4fv(u.uClose, false, near.mat);
     gl.uniform4fv(u.uCloseTile, near.rect);
+    const own = this.figure?.body === body && this.live ? this.live.tile : NOTHING;
+    gl.uniformMatrix4fv(u.uLive, false, own.mat);
+    gl.uniform4fv(u.uLiveTile, own.rect);
   }
 
   private toSun(p: V): Vec3 {

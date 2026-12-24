@@ -352,7 +352,7 @@ h3:focus-visible {
 #hint {
   position: fixed;
   left: 50%;
-  bottom: 30%;
+  bottom: max(28px, env(safe-area-inset-bottom));
   z-index: 2;
   padding: 0 14px;
   font-weight: 500;
@@ -658,7 +658,7 @@ dd {
 .work {
   display: contents;
 }
-/* on narrow screens the work comes before the rest about him */
+/* on narrow screens the work comes before the rest about John */
 #about {
   order: 1;
 }
@@ -738,7 +738,7 @@ h2 {
 #page .points {
   gap: 5px;
 }
-/* both begin with his name, right at the top */
+/* both begin with the name, right at the top */
 #page :is(#contact, #contact-links) {
   scroll-margin-top: 400px;
 }

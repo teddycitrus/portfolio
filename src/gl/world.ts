@@ -27,6 +27,12 @@ export interface Chunk {
   reach?: number;
   /** distance at which its strokes have faded away; 160 when missing */
   lines?: number;
+  /** strokes in the light pen */
+  light?: boolean;
+  /** a figure: its points follow the bones of src/bones.ts */
+  bones?: boolean;
+  /** moved by the site itself: its shadows are drawn anew for every picture */
+  live?: boolean;
   ball: [number, number, number, number];
   /** first and count in the buffers */
   v: [number, number];
@@ -273,8 +279,8 @@ interface Writer {
   /** colour and glow of the three corners of each kind */
   paint: Uint32Array;
 }
-/** One vertex for every different corner at a point. */
-const corners = (out: Writer, p: Int32Array, t: Int32Array, around: Fan, low: Uint8Array, high: Uint8Array, at: number): void => {
+/** One vertex for every different corner at a point. `skin` tells what the points of a figure follow. */
+const corners = (out: Writer, p: Int32Array, t: Int32Array, around: Fan, low: Uint8Array, high: Uint8Array, at: number, skin?: Uint8Array): void => {
   const { b, h, w, index } = out;
   const v0 = out.vertex;
   const push = outward(around);
@@ -285,8 +291,9 @@ const corners = (out: Writer, p: Int32Array, t: Int32Array, around: Fan, low: Ui
   for (let f = 0; f < t.length; f += 3) {
     const kind = low[at + f / 3] | (high[at + f / 3] << 8);
     const outline = out.outlines[kind];
-    // a face none of whose corners is rounded off needs no slope: the shader takes it from the screen
-    const flat = out.folds[kind] < 1 && soften(around, t, f, out.folds[kind], nor) ? 0 : 127;
+    // a face none of whose corners is rounded off needs no slope: the shader takes it from the screen. On a figure that
+    // is not close enough to what the faces beside it have
+    const flat = out.folds[kind] < 1 && (soften(around, t, f, out.folds[kind], nor) || skin) ? 0 : 127;
     if (flat) nor.fill(0);
     for (let k = 0; k < 3; k += 1) {
       const i = t[f + k];
@@ -307,6 +314,7 @@ const corners = (out: Writer, p: Int32Array, t: Int32Array, around: Fan, low: Ui
         h[o >> 1] = p[i * 3];
         h[(o >> 1) + 1] = p[i * 3 + 1];
         h[(o >> 1) + 2] = p[i * 3 + 2];
+        if (skin) h[(o >> 1) + 3] = skin[i];
         b[o + 8] = x;
         b[o + 9] = y;
         b[o + 10] = z;
@@ -322,8 +330,8 @@ const corners = (out: Writer, p: Int32Array, t: Int32Array, around: Fan, low: Ui
   out.vertex += count;
 };
 
-/** Strokes: each carries on from the last unless it is told to start afresh. */
-const trace = (out: Uint16Array, from: number, to: number, mark: number, links: Uint8Array, mx: Int16Array, my: Int16Array, mz: Int16Array, widths: Uint8Array): number => {
+/** Strokes: each carries on from the last unless it is told to start afresh. The fourth number of an end is its width, times 256, and what it follows on a figure. */
+const trace = (out: Uint16Array, from: number, to: number, mark: number, links: Uint8Array, mx: Int16Array, my: Int16Array, mz: Int16Array, widths: Uint8Array, skin?: Uint8Array): number => {
   let m = mark;
   let x = 0;
   let y = 0;
@@ -348,7 +356,7 @@ const trace = (out: Uint16Array, from: number, to: number, mark: number, links: 
     out[o] = x = nx;
     out[o + 1] = y = ny;
     out[o + 2] = z = nz;
-    out[o + 3] = widths[m] * 257;
+    out[o + 3] = (widths[m] << 8) | (skin ? skin[m - mark] : 0);
     m += 1;
   }
   return m;
@@ -385,6 +393,7 @@ export const unpack = async (raw: Uint8Array, pause: () => Promise<void> = breat
   const links = take(lines);
   const [mx, my, mz] = [wide(marks), wide(marks), wide(marks)];
   const widths = take(marks);
+  const blobs = Object.fromEntries(head.blobs.map(([name, n, columns]) => [name, spread(new Uint8Array(take(n)), columns)]));
 
   const verts = new Uint8Array(head.vertices * 20);
   const write: Writer = {
@@ -405,8 +414,8 @@ export const unpack = async (raw: Uint8Array, pause: () => Promise<void> = breat
     const [np, nf, ns] = n;
     const { p, t } = join(read, np, nf);
     const v0 = write.vertex;
-    corners(write, p, t, fan(p, t), low, high, face);
-    mark = trace(s16, line, line + ns, mark, links, mx, my, mz, widths);
+    corners(write, p, t, fan(p, t), low, high, face, blobs[`skin-${rest.name}`]);
+    mark = trace(s16, line, line + ns, mark, links, mx, my, mz, widths, blobs[`marks-${rest.name}`]);
     chunks.push({ ...rest, corner: new Float32Array([...min, step * 65535]), v: [v0, write.vertex - v0], i: [face * 3, nf * 3], s: [line, ns] });
     face += nf;
     line += ns;
@@ -415,7 +424,6 @@ export const unpack = async (raw: Uint8Array, pause: () => Promise<void> = breat
       await pause();
     }
   }
-  const blobs = Object.fromEntries(head.blobs.map(([name, n, columns]) => [name, spread(new Uint8Array(take(n)), columns)]));
   return { chunks, verts, strokes, index: write.index, blobs, head: head as unknown as Record<string, unknown> };
 };
 

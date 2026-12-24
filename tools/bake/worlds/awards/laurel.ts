@@ -70,7 +70,7 @@ const branch = (seed: number): Mesh => {
     const size = 2.05 - 0.6 * (i / (steps - 1)) ** 2;
     // a pair of leaves and one between them, each set tucked under the tips of the one before
     for (const [lean, lift, z, k] of [[-42, 16, 0.36, 1], [40, 16, 0.36, 0.86], [0, 13, 0.62, 1]] as const) {
-      const leaf = blade(size * k, 0.27 * size * k, C.gold, C.pennant);
+      const leaf = blade(size * k, 0.27 * size * k, C.gold, C.amber);
       leaf.turnX(lift).turnZ(run - 90 + lean + (rand() - 0.5) * 9);
       m.add(leaf.move(Math.sin(a) * R, Math.cos(a) * R, z));
     }

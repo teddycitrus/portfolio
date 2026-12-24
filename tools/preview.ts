@@ -37,6 +37,7 @@ let sun: Vec3 = [...SUN];
 const views: Record<string, View> = {};
 if (world) {
   const mod = (await import(pathToFileURL(file).href)) as WorldFile;
+  if (!mod.model) throw new Error(`${name} has no body of its own: look at the files in its folder`);
   model = mod.model();
   const place = placeOf(name);
   body = { id: name, pos: place.pos, reach: model.reach, solid: model.solid, shadow: model.shadow, close: model.close, air: place.air, rim: place.rim };
@@ -76,6 +77,11 @@ if (world) {
     top: { pos: eye(0.4, 1.7, 0.8), look: mid, up: [0, 1, 0], fov: 45 },
     detail: { pos: eye(0.5, 0.1, 0.85), look: mid, up: [0, 1, 0], fov: 45 },
   } satisfies Record<string, View>);
+  // a file with views of its own shows those instead
+  if (mod.views) {
+    for (const id of Object.keys(views)) delete views[id];
+    Object.assign(views, mod.views);
+  }
 }
 lap('modelled');
 const packed = await pack(model.parts);

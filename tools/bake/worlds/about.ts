@@ -1,7 +1,9 @@
 // About: a small terracotta desert under a teal and peach sky. Home, the school tower and the telescope stand on it.
+import { BALL } from '../../../src/john.ts';
 import { type Quat, type Vec3, add as plus, clamp, dist, dot, norm, qbasis, qmul, rotate, smooth, sub } from '../../../src/math.ts';
 import { SUN, placeOf } from '../../../src/layout.ts';
 import { Bvh, contact, drop } from '../bvh.ts';
+import type { Walk } from '../land.ts';
 import { Mesh } from '../mesh.ts';
 import type { Ball, Model, View } from '../model.ts';
 import { fbm, noise, rng } from '../noise.ts';
@@ -11,6 +13,8 @@ import { type Site, beside, from, litSite, settle, site, stand } from '../place.
 import { type Height, dune, duneFold, ground } from '../terrain.ts';
 import { bars, net, volleyball } from './about/court.ts';
 import { house } from './about/house.ts';
+import { body } from './about/john/body.ts';
+import { head } from './about/john/head.ts';
 import { TOP, inside, mesa } from './about/mesa.ts';
 import { agave, barrel, saguaro } from './about/plants.ts';
 import { ARCH_BALLS, arch, boulder, fort, hoodoos, needle } from './about/rocks.ts';
@@ -144,6 +148,18 @@ const marks = (land: Mesh, tree: Bvh): void => {
 const archSite = site(height, ARCH, -14, [-MIDDLE[0], 0, -MIDDLE[2]], 0.6);
 export const posts: Ball[] = ARCH_BALLS.map((b) => ({ pos: from(archSite, b.pos), radius: b.radius }));
 
+/** Where John stands and which way John looks, from the middle of the house. */
+const JOHN = { x: 6.4, z: 6.3, turn: -4 };
+const homeSite = (): Site => litSite(height, HOME, sun, 48);
+
+export const walk: Walk = {
+  ground: 'about-land',
+  half: 46.8,
+  cell: 0.6,
+  within: (x, z) => rim([x, 0, z]) > 1.3,
+  posts: [{ pos: from(homeSite(), [JOHN.x, 0, JOHN.z]), radius: 0.45 }],
+};
+
 export const model = (): Model => {
   const land = terrain();
   const tree = new Bvh(land);
@@ -165,11 +181,10 @@ export const model = (): Model => {
     return m;
   };
 
-  const home = litSite(height, HOME, sun, 48);
+  const home = homeSite();
   const camp = house();
   const add = (m: Mesh, x: number, z: number, turn = 0, sink = 0): void => void camp.add(settle(m, height, home, x, z, turn, sink));
   add(net(), 10, 0.6, -22);
-  add(volleyball(0.26), 6.6, 3.6, 40, -0.22);
   add(bars(), -10.4, 1.4, 26);
   add(agave(1, 1.1), -5.4, 4.4);
   add(barrel(2, 0.55), -3.9, 5.3);
@@ -178,6 +193,14 @@ export const model = (): Model => {
   // stones to the door
   for (let i = 0; i < 6; i += 1) add(boulder(20 + (i % 3), 0.45).scale(1.35, 0.16, 1), 0.9 + Math.sin(i * 0.9) * 0.45, 7.2 + i * 1.2, i * 73, 0.02);
   put('about-home', grounded(camp, home), home);
+
+  // both are moved by src/john.ts
+  const mark = from(home, [JOHN.x, 0, JOHN.z]);
+  const feet = site(height, norm([0, 0, 0] as Vec3, mark), JOHN.turn, from(home, [JOHN.x, 0, JOHN.z + 1]));
+  feet.pos = drop(tree, [mark[0], TOP + 20, mark[2]], [0, -1, 0], 60);
+  const alive = { live: true, reach: 170, lines: 22, step: 0.0001 };
+  put('john', body().add(head()), feet, alive);
+  put('john-ball', volleyball(BALL), feet, alive);
 
   /** A landmark of several parts, the first of which stands on the sand. */
   const raise = (list: Part[], s: Site): void =>
@@ -203,7 +226,7 @@ export const model = (): Model => {
 
   // small things, each a few shapes used again and again, clear of the landmarks and of the view of them
   const clear: (readonly [Vec3, number])[] = [[bare(ARCH), 10], [bare(FORT), 12], [from(school, [-9, 0, 15]), 9]];
-  for (const [s, stop] of [[home, [2.4, 0, 17]], [school, tower.stop.pos], [hill, telescope.stop.pos]] as [Site, Vec3][])
+  for (const [s, stop] of [[home, [6, 0, 15]], [school, tower.stop.pos], [hill, telescope.stop.pos]] as [Site, Vec3][])
     for (const [k, r] of [[0, 14], [0.45, 9], [0.8, 7], [1.1, 6]]) clear.push([from(s, [stop[0] * k, 0, stop[2] * k]), r]);
   const rand = rng(5);
   const spot = (): Vec3 => {
@@ -231,16 +254,16 @@ export const model = (): Model => {
     parts,
     reach: R + 20,
     solid: TOP - 2,
-    shadow: 1024,
+    shadow: 2048,
     close: [
       { pos: from(home, [0, 3, 0]), reach: 17, size: 1024 },
       { pos: from(school, [0, 6, 0]), reach: 13, size: 1024 },
       { pos: from(hill, [0, 5, 0]), reach: 12, size: 1024 },
     ],
     stops: {
-      'about-hello': { pos: from(home, [2.4, 2.7, 17]), look: from(home, [1.2, 3.6, 0]), up: Y },
-      'about-education': { pos: from(school, tower.stop.pos), look: from(school, tower.stop.look), up: Y },
-      'about-focus': { pos: from(hill, telescope.stop.pos), look: from(hill, telescope.stop.look), up: Y },
+      'about-hello': { pos: from(home, [6, 0, 10]), look: from(home, [5.45, 1.25, 0]), up: Y, foot: true, mark: { pos: from(home, [2.5, 3, 2]), radius: 8.5 } },
+      'about-education': { pos: from(school, tower.stop.pos), look: from(school, tower.stop.look), up: Y, foot: true, mark: { pos: from(school, [0, 6.5, 0]), radius: 8 } },
+      'about-focus': { pos: from(hill, telescope.stop.pos), look: from(hill, telescope.stop.look), up: Y, foot: true, mark: { pos: from(hill, [0, 4, 0]), radius: 7 } },
     },
   };
 };
@@ -252,7 +275,7 @@ const at = (d: Vec3, up: number): Vec3 => {
 export const views: Record<string, View> = {
   gate: { pos: from(archSite, [3, 9, -30]), look: from(archSite, [-1, 6, 0]), up: Y },
   porch: (() => {
-    const s = litSite(height, HOME, sun, 48);
+    const s = homeSite();
     return { pos: from(s, [-7, 2.0, 11]), look: from(s, [0.4, 2.6, 0]), up: Y };
   })(),
   plain: { pos: at(on(34, 26), 5), look: at(on(-10, -20), 5), up: Y },

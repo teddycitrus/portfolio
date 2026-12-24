@@ -2,7 +2,7 @@
 // fine grid, how they join up, and a material per face. src/gl/world.ts makes the vertices from that.
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { type Quat, type Vec3, DEG, cross, len, sub } from '../../src/math.ts';
+import { type Quat, type Vec3, DEG, cross, dist, len, sub } from '../../src/math.ts';
 import { type Chunk, type Header, type Material, type Motion, type PackedChunk, unpack } from '../../src/gl/world.ts';
 import { type Stroke, tidy } from './ink.ts';
 import type { Mesh } from './mesh.ts';
@@ -23,8 +23,12 @@ export interface Part {
   reach?: number;
   /** Distance at which its strokes have faded away. 160 suits a house; the lines of a whole planet carry farther. */
   lines?: number;
-  /** The boat can fly through it, so it is no part of the measured ground; the world's `posts` say where it is solid. */
+  /** Its strokes are drawn with the light pen, for lines out in the open. */
+  light?: boolean;
+  /** One can fly through it, so it is no part of the measured ground; the world's `posts` say where it is solid. */
   open?: boolean;
+  /** The site moves it, so it is no part of the measured ground, and its shadows are not among those drawn once. */
+  live?: boolean;
   /** Grid its points are rounded to, in units. By default it follows the size; things seen from very close need less. */
   step?: number;
 }
@@ -73,10 +77,13 @@ const varint = (out: Bytes, x: number): void => {
   out.push(v);
 };
 
-/** Strokes with whole-number ends, put in an order where each carries on the last wherever it can. */
+/**
+ * Strokes with whole-number ends, put in an order where each carries on the last wherever it can. `w` is the width of
+ * each point, with the byte that says what it follows on a figure above it.
+ */
 const chain = (list: readonly Stroke[], grid: (p: Vec3) => Vec3): { p: Vec3[]; w: number[] }[] => {
-  const wide = (w: number): number => Math.round(Math.min(2, w) * 127.5);
-  const segs = list.map((s) => ({ a: grid(s.a), b: grid(s.b), wa: wide(s.wa), wb: wide(s.wb) })).filter((s) => s.a.some((x, i) => x !== s.b[i]));
+  const wide = (w: number, skin = 0): number => Math.round(Math.min(2, w) * 127.5) | (skin << 8);
+  const segs = list.map((s) => ({ a: grid(s.a), b: grid(s.b), wa: wide(s.wa, s.ba), wb: wide(s.wb, s.bb) })).filter((s) => s.a.some((x, i) => x !== s.b[i]));
   const at = new Map<string, number[]>();
   const key = (p: Vec3, w: number): string => `${p.join()},${w}`;
   segs.forEach((s, i) => {
@@ -148,8 +155,11 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
   const gap = [new Wide(), new Wide(), new Wide()];
   const move = [new Wide(), new Wide(), new Wide()];
 
+  const arrays: Record<string, Blob> = { ...blobs };
   for (const part of parts) {
     const m = part.mesh;
+    /** what the points of a figure and those of its strokes follow */
+    const skins = m.b.length ? { points: new Bytes(), marks: new Bytes() } : null;
     if (!m.p.every(Number.isFinite) || !m.s.every((l) => [...l.a, ...l.b, l.wa, l.wb].every(Number.isFinite))) throw new Error(`${part.name} has a point that is no number`);
     const box = m.bounds();
     const span = Math.max(1e-3, box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
@@ -159,14 +169,16 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
     /* points on the grid, and the faces that are still faces there */
     const ids = new Map<string, number>();
     const pts: Vec3[] = [];
+    const follows: number[] = [];
     const of = new Uint32Array(m.p.length / 3);
     for (let i = 0; i < of.length; i += 1) {
       const g = grid(m.at(i));
-      const k = g.join();
+      const k = skins ? `${g.join()},${m.b[i] ?? 0}` : g.join();
       let id = ids.get(k);
       if (id === undefined) {
         ids.set(k, (id = pts.length));
         pts.push(g);
+        follows.push(m.b[i] ?? 0);
       }
       of[i] = id;
     }
@@ -209,6 +221,7 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
     const born = (p: number, from: Vec3): void => {
       for (let a = 0; a < 3; a += 1) gap[a].push(pts[p][a] - from[a]);
       place.push(pts[p]);
+      skins?.points.push(follows[p]);
       recent[rh++ & 15] = next;
       id[p] = next++;
     };
@@ -275,7 +288,8 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
     /* strokes */
     let count = 0;
     let last: Vec3 = [0, 0, 0];
-    const lines = chain(tidy(m.s, Math.max(step, part.lines && part.lines > 400 ? 0.03 : 0.005)), grid);
+    // on a figure every point of a line counts, as the line bends there
+    const lines = chain(skins ? m.s : tidy(m.s, Math.max(step, part.lines && part.lines > 400 ? 0.03 : 0.005)), grid);
     for (const l of lines) {
       let d: Vec3 = [0, 0, 0];
       l.p.forEach((p, i) => {
@@ -286,14 +300,22 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
         for (let a = 0; a < 3; a += 1) move[a].push(p[a] - last[a] - d[a]);
         d = i ? ([0, 1, 2].map((a) => (p[a] - last[a]) >> 1) as Vec3) : [0, 0, 0];
         last = p;
-        widths.push(l.w[i]);
+        widths.push(l.w[i] & 255);
+        skins?.marks.push(l.w[i] >> 8);
       });
     }
 
+    if (skins) {
+      arrays[`skin-${part.name}`] = { data: skins.points.bytes.slice() };
+      arrays[`marks-${part.name}`] = { data: skins.marks.bytes.slice() };
+    }
     const half = [0, 1, 2].map((a) => (box.max[a] - box.min[a]) / 2);
     const mid = [0, 1, 2].map((a) => box.min[a] + half[a]) as Vec3;
     let far = 0;
     for (let i = 0; i < m.p.length; i += 3) far = Math.max(far, Math.hypot(m.p[i] - mid[0], m.p[i + 1] - mid[1], m.p[i + 2] - mid[2]));
+    if (!m.p.length) for (const s of m.s) far = Math.max(far, dist(s.a, mid), dist(s.b, mid));
+    // a figure reaches out further than it does at rest
+    if (skins) far += 0.45;
     const places = part.places ?? (part.pos || part.quat ? [{ pos: part.pos ?? ([0, 0, 0] as Vec3), quat: part.quat ?? ([0, 0, 0, 1] as Quat), scale: 1 }] : null);
     chunks.push({
       name: part.name,
@@ -304,13 +326,16 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
       ...(part.on ? { on: part.on } : {}),
       ...(part.reach ? { reach: part.reach } : {}),
       ...(part.lines ? { lines: part.lines } : {}),
+      ...(part.light ? { light: true } : {}),
+      ...(skins ? { bones: true } : {}),
+      ...(part.live ? { live: true } : {}),
       ball: [...mid.map((x) => +x.toFixed(2)), +(far + step).toFixed(2)] as Chunk['ball'],
       n: [next, order.length / 3, count],
     });
   }
 
   // maps as differences from what the cells to the left and above suggest
-  const maps = Object.entries(blobs).map(([name, { data, columns = 0 }]): [string, Uint8Array, number] => {
+  const maps = Object.entries(arrays).map(([name, { data, columns = 0 }]): [string, Uint8Array, number] => {
     const out = data.slice();
     if (columns)
       for (let i = 1; i < data.length; i += 1)
@@ -340,7 +365,7 @@ export const pack = async (parts: readonly Part[], extra: object = {}, blobs: Re
   const file = deflateRawSync(raw, { level: 9 });
   // read the finished file back: the maps have to come out as they went in
   const back = await unpack(new Uint8Array(inflateRawSync(file)), async () => undefined);
-  for (const [name, b] of Object.entries(blobs)) if (Buffer.compare(back.blobs[name], b.data)) throw new Error(`${name} changed on the way`);
+  for (const [name, b] of Object.entries(arrays)) if (Buffer.compare(back.blobs[name], b.data)) throw new Error(`${name} changed on the way`);
   const report = test.chunks.map((c) => `${c.name.padEnd(22)} ${String(c.v[1]).padStart(6)} vertices ${String(c.i[1] / 3).padStart(6)} triangles ${String(c.s[1]).padStart(5)} strokes`);
   report.push(`total ${count} vertices, ${codes.length} triangles, ${links.length} strokes, ${(raw.length / 1024).toFixed(0)} KB raw, ${(file.length / 1024).toFixed(0)} KB packed, opens in ${ms.toFixed(0)} ms`);
   return { file, chunks: test.chunks, report };

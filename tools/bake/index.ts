@@ -2,8 +2,11 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { type Quat, type V, type Vec3, TAU, add as plus, dist, norm, rotate, sub } from '../../src/math.ts';
 import { PLACES, RING, ringAt } from '../../src/layout.ts';
+import { EYE } from '../../src/flight.ts';
+import { landOf } from '../../src/land.ts';
 import type { Head, Hull, StopPlace } from '../../src/world.ts';
 import { Bvh } from './bvh.ts';
+import { measureLand } from './land.ts';
 import { Mesh } from './mesh.ts';
 import type { AssetFile, Ball, Model, WorldFile } from './model.ts';
 import { type Blob, type Part, pack } from './pack.ts';
@@ -14,7 +17,7 @@ const worldFile = (id: string): URL => new URL(`./worlds/${id}.ts`, import.meta.
 const still = (parts: readonly Part[]): Mesh => {
   const all = new Mesh();
   for (const p of parts) {
-    if (p.motion || p.on || p.open) continue;
+    if (p.motion || p.on || p.open || p.live) continue;
     for (const at of p.places ?? [{ pos: p.pos ?? [0, 0, 0], quat: p.quat ?? [0, 0, 0, 1], scale: 1 }] as { pos: Vec3; quat: Quat; scale?: number }[]) {
       const k = at.scale ?? 1;
       const first = all.p.length / 3;
@@ -50,7 +53,7 @@ const measure = (parts: readonly Part[], reach: number, cell: number): { rows: n
     }
   const low = far.reduce((a, b) => Math.min(a, b));
   const top = far.reduce((a, b) => Math.max(a, b));
-  // no finer than the boat could tell, so that the map packs small
+  // no finer than anyone could tell, so that the map packs small
   const high = low + Math.max(255 * 0.16, top - low);
   const map = Uint8Array.from(far, (x) => Math.ceil(((x - low) / (high - low)) * 255));
   const at = (d: V): number => {
@@ -64,7 +67,7 @@ const measure = (parts: readonly Part[], reach: number, cell: number): { rows: n
 const parts: Part[] = [];
 const blobs: Record<string, Blob> = {};
 const stops = new Map<string, StopPlace>();
-const head: Head = { bodies: [], hulls: [], stops: [], boat: [0, 0] };
+const head: Head = { bodies: [], hulls: [], stops: [], lands: [], suit: [0, 0] };
 const round = (p: V, n = 3): Vec3 => [+p[0].toFixed(n), +p[1].toFixed(n), +p[2].toFixed(n)];
 const content = JSON.parse(readFileSync(new URL('../../src/content.json', import.meta.url), 'utf8')) as { worlds: { id: string; stops: { id: string }[] }[] };
 
@@ -74,22 +77,27 @@ for (const place of PLACES) {
     continue;
   }
   const file = (await import(worldFile(place.id).href)) as WorldFile;
-  const m: Model = file.model();
   /** Adds one body with everything on it. Its stops are given from the middle of the place, whatever way it goes round. */
-  const add = (id: string, m: Model, pos: Vec3, hulls: (Hull & { at: (d: V) => number })[], more: { angle?: number; turn?: number } = {}): void => {
+  const add = (id: string, m: Model, pos: Vec3, hulls: (Hull & { at: (d: V) => number })[], more: { angle?: number; turn?: number; floor?: (x: number, z: number) => number } = {}): void => {
     const body = head.bodies.length;
     const first = parts.length;
     parts.push(...m.parts);
-    const { angle, turn } = more;
+    const { angle, turn, floor } = more;
     const close = m.close.map((c) => ({ ...c, pos: round(plus([0, 0, 0] as Vec3, c.pos, pos)) }));
     head.bodies.push({ id, pos, reach: m.reach, solid: m.solid, shadow: m.shadow, close, air: place.air, rim: place.rim, chunks: [first, parts.length], ...(angle === undefined ? {} : { angle }) });
     for (const [stop, v] of Object.entries(m.stops)) {
+      if (v.foot) v.pos[1] = floor!(v.pos[0], v.pos[2]) + EYE;
       const eye = round(plus([0, 0, 0] as Vec3, v.pos, place.pos));
       const dir = norm([0, 0, 0] as Vec3, sub([0, 0, 0] as Vec3, v.look, v.pos));
       if (Math.abs(v.up[1]) < 0.9999) console.log(`${stop}: not level`);
-      stops.set(stop, { id: stop, place: place.id, body, pos: eye, dir: round(dir, 5), look: round(plus([0, 0, 0] as Vec3, v.look, place.pos)), ...(turn === undefined ? {} : { turn }) });
+      const mark = v.mark ?? { pos: v.look, radius: dist(v.pos, v.look) * 0.36 };
+      stops.set(stop, {
+        id: stop, place: place.id, body, pos: eye, dir: round(dir, 5), look: round(plus([0, 0, 0] as Vec3, v.look, place.pos)),
+        mark: [...round(plus([0, 0, 0] as Vec3, mark.pos, place.pos)), +mark.radius.toFixed(2)],
+        ...(turn === undefined ? {} : { turn }), ...(v.foot ? { foot: true } : {}),
+      });
       for (const h of hulls) {
-        if (angle !== undefined) continue;
+        if (angle !== undefined || v.foot) continue;
         const gap = dist(eye, h.pos) - h.at(norm([0, 0, 0] as Vec3, sub([0, 0, 0] as Vec3, eye, h.pos)));
         if (gap < 1.6) console.log(`${stop}: only ${gap.toFixed(2)} above ${h.id}`);
       }
@@ -97,15 +105,27 @@ for (const place of PLACES) {
     head.hulls.push(...hulls.map(({ at: _, ...h }) => ({ ...h, body })));
   };
 
-  // what keeps the boat out: balls for open structures, the measured ground for everything else
+  // what keeps visitors out: balls for open structures, the measured ground for everything else
   const ball = (id: string, b: Ball, pos: Vec3): Hull & { at: (d: V) => number } => ({ id, place: place.id, body: 0, pos: round(plus([0, 0, 0] as Vec3, b.pos, pos)), radius: +b.radius.toFixed(2), top: +b.radius.toFixed(2), at: () => b.radius });
-  const hulls = [...(file.solids ?? []), ...(file.posts ?? [])].map((b, i) => ball(`${place.id}-${i}`, b, place.pos));
-  if (!file.solids) {
-    const g = measure(m.parts, m.reach, place.radius > 30 ? 2.4 : 1.4);
-    blobs[`ground-${place.id}`] = { data: g.map, columns: g.rows * 2 };
-    hulls.push({ id: place.id, place: place.id, body: 0, pos: place.pos, radius: place.radius, top: +g.top.toFixed(2), map: { rows: g.rows, low: +g.low.toFixed(3), high: +g.high.toFixed(3) }, at: g.at });
+  const m = file.model?.();
+  if (m) {
+    const hulls = [...(file.solids ?? []), ...(file.posts ?? [])].map((b, i) => ball(`${place.id}-${i}`, b, place.pos));
+    if (!file.solids) {
+      const g = measure(m.parts, m.reach, place.radius > 30 ? 2.4 : 1.4);
+      blobs[`ground-${place.id}`] = { data: g.map, columns: g.rows * 2 };
+      hulls.push({ id: place.id, place: place.id, body: 0, pos: place.pos, radius: place.radius, top: +g.top.toFixed(2), map: { rows: g.rows, low: +g.low.toFixed(3), high: +g.high.toFixed(3) }, at: g.at });
+    }
+    let floor;
+    if (file.walk) {
+      const { ground } = file.walk;
+      const land = measureLand(place.id, file.walk, still(m.parts.filter((p) => p.name === ground)), still(m.parts.filter((p) => p.name !== ground).map((p) => ({ ...p, open: false }))));
+      head.lands.push(land.map);
+      blobs[`floor-${place.id}`] = { data: land.floor, columns: land.map.size };
+      blobs[`room-${place.id}`] = { data: land.room, columns: land.map.size };
+      floor = landOf(land.map, land.floor, land.room, [0, 0, 0]).floor;
+    }
+    add(place.id, m, place.pos, hulls, { turn: file.turn, floor });
   }
-  add(place.id, m, place.pos, hulls, { turn: file.turn });
   for (const moon of file.moons?.() ?? []) {
     const pos = round(plus([0, 0, 0] as Vec3, place.pos, ringAt([0, 0, 0] as Vec3, moon.angle)));
     add(moon.id, moon, pos, moon.solids.map((b, i) => ball(`${moon.id}-${i}`, b, pos)), { angle: moon.angle, turn: RING.slot - moon.angle });
@@ -118,9 +138,9 @@ for (const { id } of content.worlds.flatMap((w) => w.stops)) {
   else console.log(`${id}: no stop yet`);
 }
 
-head.boat[0] = parts.length;
-parts.push(...((await import(worldFile('boat').href)) as AssetFile).parts!());
-head.boat[1] = parts.length;
+head.suit[0] = parts.length;
+parts.push(...((await import(worldFile('suit').href)) as AssetFile).parts!());
+head.suit[1] = parts.length;
 
 const packed = await pack(parts, head, blobs);
 packed.report.forEach((l) => console.log(l));

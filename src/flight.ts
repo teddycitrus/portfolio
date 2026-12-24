@@ -1,10 +1,15 @@
-// How the visitor gets about: looking round, flying by hand, and the autopilot that takes them somewhere.
+// How the visitor gets about: looking round, flying by hand with the jets of a spacesuit, walking where there is ground
+// to walk on, and the autopilot that takes them somewhere.
 //
-// Three rules keep it plain. The view turns only when the visitor turns it, or on the way to something they chose. It
-// is two angles, left-right and up-down, so the horizon is always level. And nothing is ever hit: speed falls with the
-// distance to the nearest surface, and whatever closes in on a surface faster than the distance left allows is taken
-// out of the velocity (a control barrier function), so the craft slides along instead.
-import { DEG, TAU, add, clamp, copy, dist, dot, ease, len, mad, norm, scale, set, smooth, sub, v3, type Quat, type V, type Vec3 } from './math.ts';
+// Three rules keep it plain. The view turns only when the visitor turns it, or on the way to something they chose. It is
+// two angles, left-right and up-down; it leans into a turn like anything that flies, and is level again after it. And
+// nothing is ever hit: speed falls with the distance to the nearest surface, and whatever closes in on a surface faster
+// than the distance left allows is taken out of the velocity (a control barrier function), so one slides along instead.
+import type { Land } from './land.ts';
+import { AXES, DEG, TAU, add, clamp, copy, dist, dot, ease, len, lerp, mad, norm, qaxis, qmul, scale, set, smooth, sub, v3, type Quat, type V, type Vec3 } from './math.ts';
+
+/** Height of the visitor's eyes over the ground they stand on. */
+export const EYE = 1.75;
 
 export interface Body {
   id: string;
@@ -21,26 +26,46 @@ export interface Stop {
   pos: Vec3;
   /** unit view direction */
   dir: Vec3;
+  /** on the ground, at the height of the visitor's eyes */
+  foot?: boolean;
 }
 export interface Controls {
-  /** -1..1: forward along the view, to its right, and the turn a key asks for */
+  /** -1..1: forward along the view, to its right, up, and the turn a key asks for */
   ahead: number;
   side: number;
+  lift: number;
   turn: number;
   /** radians the view was dragged since the last step: to the left and up */
   lookX: number;
   lookY: number;
 }
+/** What a line of sight meets first where there is ground to walk on. */
+export interface Met {
+  at: Vec3;
+  far: number;
+  /** something that stands there, and not the open ground */
+  thing: boolean;
+  land: Land;
+}
 export interface Flight {
   readonly pos: Vec3;
+  /** the view, level, and with the lean of a turn in it */
   readonly quat: Quat;
+  readonly tilt: Quat;
   readonly vel: Vec3;
   /** 0..1 of the top speed, smoothed */
   readonly speed: number;
-  /** bank of the drawn craft, positive to the right, and how far the view is ahead of its nose, right and up positive */
+  /** lean into a turn, positive to the right, and how far the view is ahead of the body, right and up positive */
   readonly bank: number;
   readonly swayX: number;
   readonly swayY: number;
+  /** standing on the ground or jumping; how much higher the eyes are than when standing still, and the steps taken so far */
+  readonly afoot: boolean;
+  readonly bob: number;
+  readonly steps: number;
+  /** speed at which the feet met the ground the last time they did, and how often that was */
+  readonly thud: number;
+  readonly landings: number;
   /** extra vertical field of view in radians */
   readonly lens: number;
   /** where the autopilot is going or has arrived; null when flying by hand */
@@ -52,9 +77,11 @@ export interface Flight {
   readonly among: boolean;
   step(dt: number, c: Controls): void;
   goTo(stop: Stop, opts?: { instant?: boolean }): void;
-  /** A short trip toward whatever lies along a unit direction, ending in front of it. */
+  /** A short trip toward whatever lies along a unit direction, ending in front of it, or on the ground where it meets that. */
   glide(dir: V): void;
-  place(pos: V, dir: V): void;
+  place(pos: V, dir: V, foot?: boolean): void;
+  /** What lies along a unit direction, up to `most` away; the answer is good until the next question. */
+  meets(dir: V, most: number): Met | undefined;
 }
 
 /** Everything that shapes the feel. Units, seconds and radians. */
@@ -63,16 +90,16 @@ export const TUNING = {
   look: 0.045,
   steepest: 84 * DEG,
   /** turn rate of a held key, and how gently it starts and stops */
-  turn: 62 * DEG,
-  turnEase: 0.12,
+  turn: 74 * DEG,
+  turnEase: 0.2,
 
   /** speed close to a surface, what every unit of distance adds, and the most there is */
   creep: 5,
   reach: 1.05,
   top: 115,
-  /** how quickly speed builds up and dies away */
-  rise: 0.24,
-  fall: 0.32,
+  /** how quickly speed builds up and dies away: enough weight to drift through a turn, and to a stop */
+  rise: 0.42,
+  fall: 0.6,
 
   /** distance kept from every surface, and the least time to get there */
   clearance: 2.6,
@@ -94,13 +121,36 @@ export const TUNING = {
   /** distance it keeps from everything on the way */
   berth: 10,
 
-  /** how the drawn craft leans into a turn, and the lens at full speed */
-  bank: 20 * DEG,
+  /** lean at the full turn rate, the share of it without any speed, how gently it comes and goes, and the lens at full speed */
+  bank: 15 * DEG,
+  still: 0.3,
+  bankEase: 0.22,
   lens: 5 * DEG,
+
+  /** on foot: pace at first and after a while without a stop, how quickly it changes on the ground and off it, room kept from walls */
+  walk: 5.2,
+  run: 9.5,
+  foot: 0.11,
+  air: 0.7,
+  elbow: 0.55,
+  /** pull of the ground, push of a jump and of the jets while the key is held, and the fastest climb and fall */
+  gravity: 6.5,
+  jump: 4.4,
+  jets: 15,
+  climb: 9,
+  drop: 12,
+  /** the ground takes over below the first height over it (of the eyes), this far ahead, and lets go above the second height */
+  catch: 5.2,
+  stride: 3,
+  free: 6.4,
+  /** how quickly the eyes follow the ground up and down, length of a step, and how far they go up and down with it */
+  knee: 0.09,
+  step: 1.35,
+  bob: 0.03,
 };
 export type Tuning = typeof TUNING;
 
-/** how far around the craft the ground is felt, and the spacing of the samples: under the craft, and for planning a trip */
+/** how far around the visitor the ground is felt, and the spacing of the samples: under them, and for planning a trip */
 const SENSE = 12;
 const FINE = 1.4;
 const ROUGH = 2.4;
@@ -113,6 +163,8 @@ const SWAY_X = 2;
 const SWAY_Y = 4;
 const LENS = 6;
 const SPEED = 8;
+const DIP = 10;
+const TREAD = 12;
 
 /** Critically damped approach of pair `i` to `goal`, exact for any step. */
 const follow = (a: Float64Array, i: number, goal: number, tau: number, h: number): void => {
@@ -137,14 +189,15 @@ const settle = (x: number): number => x * x * (6 - 8 * x + 3 * x * x);
 const coast = (t: number, span: number): number => (t < span ? t * (1 - t / span) ** 3 * (1 + (3 * t) / span) : 0);
 
 /** `shy` are bodies that only the autopilot keeps away from: where something else may be by the time it comes past. */
-export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<Tuning>; shy?: readonly Body[] } = {}): Flight => {
+export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<Tuning>; shy?: readonly Body[]; lands?: readonly Land[] } = {}): Flight => {
   const k: Tuning = { ...TUNING, ...opts.tuning };
   const shy = opts.shy ?? [];
+  const lands = opts.lands ?? [];
 
   /* ---------- the ground, felt as one smooth distance ---------- */
 
   // Each body is sampled on a grid of directions fixed to it. A sample stands for a post from the
-  // centre up to the ground. The distances to all posts around the craft melt into one smooth
+  // centre up to the ground. The distances to all posts around the visitor melt into one smooth
   // minimum (a sum of 1/d^8), which has a clean gradient at walls, edges and canyons alike.
   // Plain balls need no samples: their distance is exact.
   const probe: Vec3 = [0, 0, 0];
@@ -158,7 +211,7 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
         body, sense, far: Math.max(1e-4, sense ** 8), rows, cell: Math.PI / rows,
         /** its first row in the cache of samples */
         first: first - rows,
-        /** outward normal where the craft is */
+        /** outward normal where the visitor is */
         n: v3(),
       };
     });
@@ -292,18 +345,24 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
   const vel: Vec3 = [0, 0, 0];
   /** where the view points, and where it was dragged to */
   const view = { yaw: 0.1, pitch: 0.1, toYaw: 0.1, toPitch: 0.1, spin: 0.1 };
-  const soft = new Float64Array(10);
+  const soft = new Float64Array(14);
   const way: Vec3 = [0, 0, 0];
   const probeAt: Vec3 = [0, 0, 0];
 
   const flight = {
     pos,
     quat: [0, 0, 0, 1] as Quat,
+    tilt: [0, 0, 0, 1] as Quat,
     vel,
     speed: 0,
     bank: 0,
     swayX: 0,
     swayY: 0,
+    afoot: false,
+    bob: 0,
+    steps: 0,
+    thud: 0,
+    landings: 0,
     lens: 0,
     target: null as Stop | null,
     progress: 0,
@@ -318,12 +377,121 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
   const wish: Vec3 = [0, 0, 0];
   const out: Vec3 = [0, 0, 0];
 
-  /** Moves the craft for a moment as short as `h` seconds. */
+  /** The walkable ground that a point is over, whatever stands there. */
+  const under = (p: V): Land | undefined => {
+    for (const l of lands) if (l.room(p[0], p[2]) > 0 && p[1] > l.pos[1]) return l;
+    return undefined;
+  };
+  /** The distance kept from every surface. Whoever takes off close to something gets it bit by bit. */
+  let berth = k.clearance;
+  const walking = {
+    land: undefined as Land | undefined,
+    /** both feet on the ground */
+    down: false,
+    /** seconds of walking without a stop, and steps taken, in parts of a step */
+    since: 0.1,
+    way: 0.1,
+  };
+  /** Puts the visitor on their feet: standing, or about to come down. */
+  const stand = (land: Land, down: boolean): void => {
+    flight.afoot = true;
+    walking.land = land;
+    walking.down = down;
+    walking.since = 0;
+  };
+
+  /** Walks, jumps and comes down for a moment as short as `h` seconds. */
+  const walk = (h: number, c: Controls, land: Land): void => {
+    const go = Math.min(1, Math.hypot(c.ahead, c.side));
+    walking.since = go > 0.1 ? walking.since + h : 0;
+    const pace = lerp(k.walk, k.run, smooth(0.7, 2.4, walking.since)) * (c.ahead < 0 ? 0.6 : 1);
+    // slopes take their time
+    const fast = Math.hypot(vel[0], vel[2]) + 1e-6;
+    const [ux, uz] = [(vel[0] / fast) * 0.4, (vel[2] / fast) * 0.4];
+    const tilt = (land.floor(pos[0] + ux, pos[2] + uz) - land.floor(pos[0] - ux, pos[2] - uz)) / 0.8;
+    const share = pace / Math.max(1, Math.hypot(c.ahead, c.side)) / Math.hypot(1, 1.2 * tilt);
+    const [sy, cy] = [Math.sin(view.yaw), Math.cos(view.yaw)];
+    const grip = ease(h, walking.down ? k.foot : k.air);
+    vel[0] += ((-sy * c.ahead + cy * c.side) * share - vel[0]) * grip;
+    vel[2] += ((-cy * c.ahead - sy * c.side) * share - vel[2]) * grip;
+
+    // the same barrier as in the air, on the map of free room
+    const room = land.room(pos[0], pos[2]);
+    const e = 0.3;
+    // someone who came down beside the edge is brought in over it
+    const nx = room > 0 ? land.room(pos[0] + e, pos[2]) - land.room(pos[0] - e, pos[2]) : land.pos[0] - pos[0];
+    const nz = room > 0 ? land.room(pos[0], pos[2] + e) - land.room(pos[0], pos[2] - e) : land.pos[2] - pos[2];
+    const steep = Math.hypot(nx, nz);
+    if (steep > 1e-3) {
+      const close = -(vel[0] * nx + vel[2] * nz) / steep - (room - k.elbow) / 0.1;
+      if (close > 0) {
+        vel[0] += (nx / steep) * close;
+        vel[2] += (nz / steep) * close;
+      }
+    }
+    pos[0] += vel[0] * h;
+    pos[2] += vel[2] * h;
+
+    const eyes = land.floor(pos[0], pos[2]) + EYE;
+    if (walking.down && c.lift > 0) {
+      walking.down = false;
+      vel[1] = k.jump;
+    }
+    if (walking.down) {
+      // steps are taken softly
+      vel[1] = ((eyes - pos[1]) * ease(h, k.knee)) / h;
+      pos[1] += vel[1] * h;
+      walking.way += (Math.hypot(vel[0], vel[2]) * h) / k.step;
+      flight.steps = Math.floor(walking.way);
+      return;
+    }
+    vel[1] = clamp(vel[1] + ((c.lift > 0 ? k.jets : 0) - k.gravity) * h, -k.drop, k.climb);
+    if (vel[1] > 0 && land.roof) {
+      // one slides along what hangs overhead
+      const { roof } = land;
+      for (let i = 0; i < 3; i += 1) way[i] = pos[i] - land.pos[i] - roof[i];
+      const far = len(way);
+      const close = -dot(vel, way) / far - (far - roof[3] - 1) / k.brake;
+      if (close > 0) mad(vel, vel, way, close / far);
+    }
+    pos[1] += vel[1] * h;
+    if (pos[1] <= eyes) {
+      flight.thud = -vel[1];
+      // a step off something low is not a landing
+      if (flight.thud > 1) flight.landings += 1;
+      // the knees give way a little
+      soft[DIP + 1] -= Math.min(2.6, 0.5 * Math.max(0, flight.thud));
+      vel[1] = 0;
+      walking.down = true;
+    } else if (pos[1] - eyes > k.free - EYE) {
+      flight.afoot = false;
+      feel(pos);
+      berth = Math.max(0, field.gap);
+    }
+  };
+
+  /** Moves the visitor for a moment as short as `h` seconds. */
+  const move = (h: number, c: Controls): void => {
+    // over ground, or beside it and about to be over it, one comes down on it
+    for (let far = 0; far <= k.stride && !flight.afoot && c.lift <= 0; far += k.stride / 2) {
+      const [sy, cy] = [Math.sin(view.yaw) * far, Math.cos(view.yaw) * far];
+      const p = set(probeAt, pos[0] - sy * c.ahead + cy * c.side, pos[1], pos[2] - cy * c.ahead - sy * c.side);
+      const land = under(p);
+      if (!land) continue;
+      if (p[1] - land.floor(p[0], p[2]) < k.catch && land.room(p[0], p[2]) > k.elbow / 3) stand(land, false);
+      // not over anything that stands there
+      break;
+    }
+    if (flight.afoot) walk(h, c, walking.land!);
+    else fly(h, c);
+  };
   const fly = (h: number, c: Controls): void => {
     feel(pos);
+    berth = Math.min(k.clearance, Math.max(berth, field.gap));
     aim(wish, view.yaw, view.pitch);
     scale(wish, wish, c.ahead);
     wish[0] += Math.cos(view.yaw) * c.side;
+    wish[1] += c.lift;
     wish[2] -= Math.sin(view.yaw) * c.side;
     const much = len(wish);
     scale(wish, wish, Math.min(k.top, k.creep + k.reach * Math.max(0, field.gap)) / Math.max(1, much));
@@ -332,7 +500,7 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
 
     // The barrier. In the middle of a gap that is too narrow the distance has no slope, so one can leave as one came.
     norm(way, field.n);
-    const close = -dot(vel, way) - (field.gap - k.clearance) / k.brake;
+    const close = -dot(vel, way) - (field.gap - berth) / k.brake;
     if (close > 0) mad(vel, vel, way, close * smooth(0, 0.5, len(field.n)));
     // the end of the system is a wall as well, only softer
     sub(out, pos, middle);
@@ -485,18 +653,61 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
 
   const goTo = (stop: Stop, o: { instant?: boolean } = {}): void => {
     trip.held = true;
-    if (o.instant) place(stop.pos, stop.dir);
+    berth = k.clearance;
+    if (o.instant) place(stop.pos, stop.dir, stop.foot);
     else {
       plan(stop);
       field.shells = near;
       trip.done = false;
       trip.time = 0;
+      flight.afoot = false;
     }
     flight.target = stop;
     flight.progress = o.instant ? 1 : 0;
   };
 
+  const met = { at: v3(), far: 0.1, thing: false } as Met;
+  const meets = (dir: V, most: number): Met | undefined => {
+    let over = false;
+    for (let far = 0.5; far < most; far += clamp(far * 0.03, 0.2, 1)) {
+      const p = mad(met.at, pos, dir, far);
+      const land = under(p);
+      if (!land) continue;
+      const high = p[1] - land.floor(p[0], p[2]);
+      if (high > 0) over = true;
+      else if (!over) continue;
+      met.thing = high > 0 && land.room(p[0], p[2]) <= 0.1;
+      // walls are on the map of free room, how high they go is known to the body
+      if (met.thing && high > 2.3) {
+        const body = bodies.find((b) => b.id === land.id);
+        met.thing = !!body && dist(p, body.pos) < body.ground(norm(way, sub(way, p, body.pos)));
+      }
+      if (high > 0 && !met.thing) continue;
+      met.far = far;
+      met.land = land;
+      return met;
+    }
+    return undefined;
+  };
+  /** The place to stand nearest to something that was met. */
+  const before = ({ at, land }: Met, dir: V): Vec3 => {
+    const spot = v3(at[0], 0, at[2]);
+    for (let i = 0; i < 24 && land.room(spot[0], spot[2]) < k.elbow + 0.3; i += 1) {
+      const nx = land.room(spot[0] + 0.3, spot[2]) - land.room(spot[0] - 0.3, spot[2]);
+      const nz = land.room(spot[0], spot[2] + 0.3) - land.room(spot[0], spot[2] - 0.3);
+      // back toward the visitor where the map says nothing
+      const l = Math.hypot(nx, nz);
+      spot[0] += l > 1e-3 ? (nx / l) * 0.2 : -dir[0] * 0.2;
+      spot[2] += l > 1e-3 ? (nz / l) * 0.2 : -dir[2] * 0.2;
+    }
+    spot[1] = land.floor(spot[0], spot[2]) + EYE;
+    return spot;
+  };
+
   const glide = (dir: V): void => {
+    const hit = meets(dir, 90);
+    // the view keeps its heading and comes back toward the horizon
+    if (hit) return goTo({ id: '', pos: before(hit, dir), dir: aim(v3(), view.yaw, view.pitch * k.tip), foot: true });
     feel(pos);
     const most = Math.min(k.top * 1.5, k.hop + k.leap * Math.max(0, field.gap));
     let far = 0;
@@ -514,14 +725,17 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
   /* ---------- both ---------- */
 
   /** Puts the visitor somewhere, at rest. */
-  const place = (p: V, dir: V): void => {
+  const place = (p: V, dir: V, foot = false): void => {
     copy(pos, p);
     norm(way, dir);
     view.yaw = view.toYaw = yawOf(way);
     view.pitch = view.toPitch = pitchOf(way);
     view.spin = 0;
+    const land = foot ? under(pos) : undefined;
+    flight.afoot = !!land;
+    if (land) stand(land, true);
     // never start inside the ground
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 40 && !land; i += 1) {
       feel(pos);
       if (field.gap > k.clearance - 0.01) break;
       mad(pos, pos, norm(way, field.n), k.clearance - field.gap);
@@ -540,12 +754,13 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
     q[1] = sy * cp;
     q[2] = -sy * sp;
     q[3] = cy * cp;
+    qmul(flight.tilt, q, qaxis(flight.tilt, AXES[2], -flight.bank));
   };
 
   const step = (dt: number, c: Controls): void => {
     if (!(dt > 0)) return;
     const [yaw0, pitch0] = [view.yaw, view.pitch];
-    const moving = c.ahead !== 0 || c.side !== 0;
+    const moving = c.ahead !== 0 || c.side !== 0 || c.lift !== 0;
     trip.held = trip.held && moving;
     if (flight.target && moving && !trip.held) {
       // the visitor takes over, and keeps the speed they have
@@ -561,9 +776,9 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
     view.yaw += (view.toYaw - view.yaw) * ease(dt, k.look);
     view.pitch += (view.toPitch - view.pitch) * ease(dt, k.look);
 
-    if (!flight.target) {
+    if (!flight.target || (trip.done && flight.afoot)) {
       const n = Math.ceil(dt * 120 - 1e-6);
-      for (let i = 0; i < n; i += 1) fly(dt / n, c);
+      for (let i = 0; i < n; i += 1) move(dt / n, c);
     } else if (!trip.done) {
       trip.time = Math.min(trip.span, trip.time + dt);
       placeAt(pos, trip.time);
@@ -571,16 +786,27 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
       scale(vel, sub(vel, pa, pos), 1e4);
       turnAt(trip.time);
       flight.progress = settle(clamp(trip.time / trip.span));
-      if ((trip.done = trip.time >= trip.span)) set(vel, 0, 0, 0);
+      if ((trip.done = trip.time >= trip.span)) {
+        const land = flight.target.foot ? under(pos) : undefined;
+        if (land) {
+          stand(land, true);
+          flight.thud = 2;
+          flight.landings += 1;
+          soft[DIP + 1] -= 1;
+        }
+        set(vel, 0, 0, 0);
+      }
     }
-    face();
 
     // everything that only dresses the view
     const share = Math.min(1, len(vel) / k.top);
     follow(soft, SPEED, share, 0.1, dt);
     follow(soft, LENS, share * k.lens, 0.35, dt);
     const [right, up] = [(yaw0 - view.yaw) / dt, (view.pitch - pitch0) / dt];
-    follow(soft, BANK, clamp(right / k.turn, -1, 1) * k.bank, 0.18, dt);
+    const lean = flight.afoot ? 0 : k.bank * lerp(k.still, 1, smooth(0, 0.3, share));
+    follow(soft, BANK, clamp(right / k.turn, -1, 1) * lean, k.bankEase, dt);
+    follow(soft, DIP, 0, 0.09, dt);
+    follow(soft, TREAD, flight.afoot && walking.down ? Math.min(1, Math.hypot(vel[0], vel[2]) / k.walk) : 0, 0.12, dt);
     follow(soft, SWAY_X, clamp(right * 0.08, -0.12, 0.12), 0.1, dt);
     follow(soft, SWAY_Y, clamp(up * 0.08, -0.12, 0.12), 0.1, dt);
     flight.speed = soft[SPEED];
@@ -588,8 +814,11 @@ export const createFlight = (bodies: readonly Body[], opts: { tuning?: Partial<T
     flight.bank = soft[BANK];
     flight.swayX = soft[SWAY_X];
     flight.swayY = soft[SWAY_Y];
+    // highest in the middle of a step
+    flight.bob = soft[DIP] - soft[TREAD] * k.bob * Math.cos(walking.way * TAU);
+    face();
   };
 
   place([0, 0, 0], [0, 0, -1]);
-  return Object.assign(flight, { step, goTo, glide, place });
+  return Object.assign(flight, { step, goTo, glide, place, meets });
 };

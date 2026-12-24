@@ -466,7 +466,7 @@ const cleft = outline(CLEFT);
 const GLARE: readonly [number, Color, number][] = [
   [0, C.hot, 1],
   [0.7, C.gold, 1],
-  [1.9, C.pennant, 1],
+  [1.9, C.amber, 1],
   [3.6, C.deepRose, 0.75],
   [6, C.amethyst, 0.45],
 ];

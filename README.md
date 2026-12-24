@@ -16,7 +16,7 @@
 <div align="center">
   <h3 align="center">John Mannully, Portfolio</h3>
   <p align="center">
-    A portfolio as a small star system you fly through in a boat
+    A portfolio as a small star system to explore with a jetpack
     <br />
     <a href="https://johnmannully.com/"><strong>Visit the site »</strong></a>
     <br />
@@ -70,13 +70,13 @@
 
 An interactive portfolio in first person. Five places float in one continuous space, and each holds one part of the portfolio:
 
-* **About**: a desert planet with a house that is also a pipe organ, a Gothic tower and a great telescope
+* **About**: a desert planet to walk on, with a house that is also a pipe organ, a Gothic tower, a great telescope, and John passing a volleyball at the net
 * **Experience**: an orbital dockyard built round a giant metronome that keeps time with the music
-* **Projects**: a fortress in the middle of the system and three small worlds going round it, each sculpted for one project
+* **Projects**: four small worlds going round the dockyard, each sculpted for one project
 * **Awards**: a cracked geode with a golden relic for every award
-* **Contact**: an ice asteroid with a radio dish
+* **Contact**: an ice asteroid with a radio dish, which can be walked on too
 
-Click something and the boat takes you there, or fly by hand. There are no loading screens, no scene changes, no image textures and no audio files: the worlds are modelled in code and baked into one small file, one shader inks them like a comic, and the music is worked out in the browser. For readers in a hurry, the opening screen also leads to every word on one sheet.
+Click something and the jetpack takes you there, or fly by hand, land and walk. There are no loading screens, no scene changes, no image textures and no audio files: the worlds are modelled in code and baked into one small file, one shader inks them like a comic, and the music is worked out in the browser. For readers in a hurry, the opening screen also leads to every word on one sheet.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -122,8 +122,9 @@ flowchart TB
   File[("world.bin")]
   Input["Input<br/><sub>mouse, finger, keys</sub>"]
   Main["Loop and state<br/><sub>gate, launch, fly</sub>"]
-  Flight["Flight<br/><sub>by hand and autopilot</sub>"]
+  Flight["Flight<br/><sub>flying, walking, autopilot</sub>"]
   Stage["Stage and renderer<br/><sub>raw WebGL2</sub>"]
+  Alive["John and the suit<br/><sub>posed for every frame</sub>"]
   Page["Page<br/><sub>sheet, panel, names</sub>"]
   Score["Score<br/><sub>Web Audio</sub>"]
 
@@ -132,9 +133,11 @@ flowchart TB
   Main -- "controls, trips" --> Flight
   Flight -- "place and view" --> Main
   Main -- "camera" --> Stage
+  Main -- "pushes and turns, where the visitor is" --> Alive
+  Alive -- "bones, arms, clouds" --> Stage
   Main -- "which stop is open" --> Page
   Main -- "how near each place is" --> Score
-  Stage -- "ground, moving worlds" --> Flight
+  Stage -- "ground, free room, moving worlds" --> Flight
   File -- "loaded once" --> Stage
 ```
 
@@ -175,8 +178,8 @@ What always holds:
 
 1. The page paints before any graphics work starts, and the words never wait for it. A click that comes before the program does is kept for it.
 2. Everything there is to draw is on the graphics card before the visitor can arrive. After that nothing is compiled, uploaded or fetched, apart from a video the visitor asks to play.
-3. The sun never moves, and a world that does takes its shadows along, so shadows are drawn once into one sheet and only read after that.
-4. A frame is drawn front to back into the screen's own buffer: solids, outlines, sky, stars, dust, strokes. There are no extra passes.
+3. The sun never moves, and a world that does takes its shadows along, so shadows are drawn once into one sheet and only read after that. Only John has a small sheet that is drawn again for every frame, while the visitor is near.
+4. A frame is drawn front to back into the screen's own buffer, the visitor's arms first: solids, outlines, sky, stars, dust, strokes. There are no extra passes.
 5. Trips keep clear of the whole ring the projects go round on, wherever they are by then, and the ring stops while someone is near it.
 6. When nothing with a name is in view, the nearest one is shown at the edge of the screen.
 7. When frames keep coming late, fewer pixels are drawn. The steps are 1.5, 1.25, 1, 0.8 and 0.65 pixels per point.
@@ -185,9 +188,9 @@ Limits and fallbacks:
 
 - Without WebGL 2, a graphics card or script, or when the program or the worlds do not arrive, the same document shows as a page to read.
 - When the system takes the graphics card away, as phones do with tabs in the background, everything is put back onto it and the visitor is where they were.
-- With reduced motion turned on, trips are instant, nothing slides and the ring stands still.
+- With reduced motion turned on, trips are instant, the view neither leans nor bobs, John stands still and so does the ring.
 - Sound never starts before the first click or key, sleeps when the tab is hidden and gets out of the way of videos.
-- The boat cannot hit anything: speed falls with the distance to the nearest surface, and the part of a move that closes in too fast is taken out.
+- Visitors cannot hit anything: speed falls with the distance to the nearest surface, and the part of a move that closes in too fast is taken out. On foot the same is done with a baked map of the free room round every spot.
 
 `tools/bake/GUIDE.md` explains the look and the modelling kit. `MISTAKES.md` lists everything that was tried and did not work.
 
@@ -235,11 +238,12 @@ Limits and fallbacks:
 
 | | Mouse and keys | Touch |
 |---|---|---|
-| Look round | drag, left and right arrow keys | drag |
+| Look round | drag; A, D or the left and right arrow keys turn | drag |
 | Go somewhere | click it, its name or the menu | tap it, its name or the menu |
-| Next and previous stop | wheel, Page Down, Page Up, Space | the links in the panel |
-| Fly | W, A, S, D, up and down arrow keys | two fingers, apart or together |
-| Back to the view of everything | Esc, the cross or the name at the top | the cross or the name at the top |
+| Next and previous stop | wheel, Page Down, Page Up | the links in the panel |
+| Fly and walk | W and S or the up and down arrow keys, Q and E sideways, a click on the ground | two fingers, apart or together; a tap on the ground |
+| Up and down | Space, which also jumps and takes off, and C | a tap on the sky |
+| Back to the view of everything | the name at the top, Esc or the cross; on the ground Esc and the cross first close the panel | the name at the top, or the cross when not on the ground |
 | All the words on one sheet | the button at the top right | the button at the top right |
 
 ### Links
@@ -263,17 +267,17 @@ Measured with `npm run measure` at 1440x900 and 1.5 pixels per point, on a lapto
 
 | | |
 |---|---|
-| Downloaded before the first click | 408 KB in 5 files |
+| Downloaded before the first click | 492 KB in 5 files |
 | Downloaded after it | two video stills, 24 KB |
 | Opening screen painted | 0.1 s |
 | All five places there | 0.3 s, or 0.6 s in a browser that has just been started |
-| Script a frame, median | 0.3 to 0.8 ms |
-| Script and graphics a frame, drawn flat out | 0.9 to 1.5 ms, of the 16.7 ms there are |
-| Trip from one stop to the next | 0.9 to 1.8 s |
-| Longest frame on a trip | 19 ms; about one trip in thirty misses a frame |
-| Script memory after a visit to every stop | 5 MB |
+| Script a frame, median | 0.3 to 0.7 ms |
+| Script and graphics a frame, drawn flat out | 0.9 to 1.6 ms, of the 16.7 ms there are |
+| Trip from one stop to the next | 0.9 to 1.9 s |
+| Longest frame on a trip | 20.5 ms, so none was missed |
+| Script memory after a visit to every stop | 6 MB |
 
-On a slow 4G connection (`--net slow4g`) the opening screen is painted after 0.4 s and the last place is there after 2.6 s.
+On a slow 4G connection (`--net slow4g`) the opening screen is painted after 0.4 s and the last place is there after 3 s.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

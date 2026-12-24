@@ -1,8 +1,9 @@
 // What the baked file says about the system besides its geometry.
 import type { Body as Drawn } from './gl/renderer.ts';
+import type { LandMap } from './land.ts';
 import type { Vec3 } from './math.ts';
 
-/** Something the boat cannot fly through: a ball, or a ground measured from its middle. */
+/** Something nobody can fly through: a ball, or a ground measured from its middle. */
 export interface Hull {
   id: string;
   /** the place it belongs to, and the index of its body */
@@ -24,12 +25,18 @@ export interface StopPlace {
   dir: Vec3;
   /** the landmark itself */
   look: Vec3;
+  /** what stands for it in the world: middle and radius */
+  mark: [number, number, number, number];
+  /** the visitor stands on the ground there */
+  foot?: true;
 }
-/** `chunks` and `boat` are ranges in the file's list of chunks. */
+/** `chunks` and `suit` are ranges in the file's list of chunks. */
 export interface Head {
   /** `angle` in degrees for those that go round on the ring */
   bodies: (Drawn & { chunks: [number, number]; angle?: number })[];
   hulls: Hull[];
   stops: StopPlace[];
-  boat: [number, number];
+  /** ground to walk on; the maps are the blobs `floor-<id>` and `room-<id>` */
+  lands: LandMap[];
+  suit: [number, number];
 }

@@ -33,7 +33,7 @@ const grown = ({ r, h, seed, lean, at }: Grown): Mesh => point({ r, h, seed, tip
 /** A golden one: pale at the root, deeper outward, `size` being how far the heat reaches. */
 const golden = (g: Grown, size = 1): Mesh => {
   const p = grown(g);
-  p.paint((q, n) => blend(heat(Math.hypot(...q) / size + 2.5), C.pennant, clamp(0.35 - 0.5 * n[1] - 0.35 * n[2], 0, 0.75)));
+  p.paint((q, n) => blend(heat(Math.hypot(...q) / size + 2.5), C.amber, clamp(0.35 - 0.5 * n[1] - 0.35 * n[2], 0, 0.75)));
   return p.ink({ angle: 12, w: 0.4, where: (q) => Math.hypot(...q) > 1.5 * size }).glow(1).outline(0.5);
 };
 

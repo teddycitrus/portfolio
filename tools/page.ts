@@ -90,7 +90,7 @@ const article = (stop: Stop, { profile, worlds }: Content): string => {
   }
 };
 
-/** On the sheet with everything, who he is and how to reach him stand beside the work. */
+/** On the sheet with everything, the name, the ways to get in touch and the rest about John stand beside the work. */
 const SIDE = ['contact', 'about'];
 const WORK = ['experience', 'awards', 'projects'];
 

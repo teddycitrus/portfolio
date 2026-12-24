@@ -12,7 +12,7 @@ export const BEAT = 1.2;
 const AHEAD = BEAT;
 /** Weights and speed are counted in whole steps this fine; anything finer would only cost work. */
 const STEPS = 64;
-/** Level of the bass, and of the ship's hum at full speed. */
+/** Level of the bass, and of the hum that comes with speed when it is highest. */
 const BASS = 0.022;
 const HUM = 0.02;
 
@@ -160,7 +160,7 @@ export const createEngine = (ctx: BaseAudioContext, seed: number) => {
   /** The place that chooses the chords: the one heard best. */
   let host = places[0];
 
-  /* ---------- bass, and the ship humming along ---------- */
+  /* ---------- bass, and the hum of flying ---------- */
 
   /** The bass note, kept between D2 and C sharp 3. Everything held stands clear of it. */
   let floor = 38;
@@ -175,9 +175,9 @@ export const createEngine = (ctx: BaseAudioContext, seed: number) => {
     return osc.frequency;
   };
   const bassLevel = gain(0, low);
-  const shipLevel = gain(0, low);
-  // the ship an octave above the bass, where small speakers can still carry it
-  const tones = [hum('sine', 0, bassLevel), hum('triangle', 1200, shipLevel)];
+  const humLevel = gain(0, low);
+  // the hum an octave above the bass, where small speakers can still carry it
+  const tones = [hum('sine', 0, bassLevel), hum('triangle', 1200, humLevel)];
 
   const moveBass = (at: number) => {
     breathe(bassLevel.gain, BASS, host, at);
@@ -270,7 +270,8 @@ export const createEngine = (ctx: BaseAudioContext, seed: number) => {
   /** Weights asked for, in steps and in the order of PLACES. The array rounds and clamps, and holds no boxed numbers. */
   const asked = new Uint8ClampedArray(6);
   let speedNow = 0;
-  let quiet = 0;
+  /** until when an effect that may come often keeps quiet */
+  const quiet: Partial<Record<Sfx, number>> = {};
 
   return {
     out,
@@ -305,28 +306,28 @@ export const createEngine = (ctx: BaseAudioContext, seed: number) => {
       const fast = Math.round(speed * STEPS);
       if (fast === speedNow) return;
       speedNow = fast;
-      shipLevel.gain.setTargetAtTime((HUM * fast) / STEPS, ctx.currentTime, 0.4);
+      humLevel.gain.setTargetAtTime((HUM * fast) / STEPS, ctx.currentTime, 0.4);
     },
     sfx: (name: Sfx) => {
       const start = soon();
       const hover = name === 'hover';
-      // sweeping across a row of things should ring like a wind chime, not rattle
-      if (hover && start < quiet) return;
-      if (hover) quiet = start + 0.08;
+      // sweeping across a row of things should ring like a wind chime, not rattle, and jets are heard once a beat at most
+      if (start < (quiet[name] ?? 0)) return;
+      if (hover || name === 'jet') quiet[name] = start + (hover ? 0.08 : BEAT);
       const chord = { root, open: false };
-      for (const [player, steps, delay, level, side = 0] of EFFECTS[name]) {
+      for (const [player, steps, delay, level, side = 0, long = 1.2] of EFFECTS[name]) {
         const note = walk(62, steps + (hover ? Math.floor(random() * 4) : 0), FIVE, sounding());
         const at = start + delay;
-        const held = player === 'cellos' || player === 'violins';
+        const struck = player === 'tine' || player === 'bell' || player === 'ping' || player === 'pluck';
         const play = () => {
           if (!band[player]) return;
-          if (!held) return void ring(player, note, chord, level, at, side, out);
+          if (struck) return void ring(player, note, chord, level, at, side, out);
           const breath = sing(player, note, chord, at, out);
-          breath.level.setTargetAtTime(level, at, 0.35);
-          hush(breath, at + 1.2, 0.6);
+          breath.level.setTargetAtTime(level, at, long * 0.3);
+          hush(breath, at + long, long * 0.5);
         };
         if (band[player]) play();
-        else void hire(held ? player : 'struck').then(play);
+        else void hire(struck ? 'struck' : player).then(play);
       }
     },
   };

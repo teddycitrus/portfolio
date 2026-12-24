@@ -4,7 +4,8 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 
 ## Rejected on sight
 
-- **Glass room with ceiling, walls and frame bars around the view.** Strong dislike. Rule: nothing overhead or at the sides; the boat only shows along the bottom edge.
+- **Glass room with ceiling, walls and frame bars around the view.** Strong dislike. Rule: nothing overhead or at the sides; the visitor's own hands show in the lower corners and nothing else does.
+- **A ship round the visitor.** Its nose stood still at the lower edge whatever the keys did, and was called weird and rigid. Rule: the visitor is somebody, not a passenger. Hands push the way they want to go, the view leans into turns, and starting and stopping take weight.
 - **Boxed or ticking loading bars.** Rejected twice. Rule: no progress furniture; load fast enough not to need it.
 - **Rows of key hints over the scene.** Rule: one short hint at a time, gone once used.
 - **Filling the surface.** Crystals, mushrooms, jellies, deer, rings on the ground and floating polygons competed with the monuments. Rule: one landmark per idea, empty ground around it.
@@ -18,9 +19,11 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Travel on rails from a lobby.** Planets were buttons; the visitor never flew. Rule: the visitor holds the controls, the autopilot is a shortcut.
 - **Hold the button to fly, steer with the distance from the middle.** Called hard to navigate and weird. Rule: gestures people know. Drag looks, a click goes there, the wheel is the next stop, keys fly.
 - **A view that follows an idle pointer.** It felt like drifting. Rule: nothing moves unless the visitor asked for it.
-- **A horizon that leans near planets.** Up stopped meaning up. Rule: the view is two angles, left-right and up-down, and always level.
-- **Opening a panel because of a look.** Dragging the view past a landmark opened its panel over the view. Rule: a panel opens after a click, a link, the wheel, or flying up to something by hand.
-- **A panel that came back.** It opens a little before the boat rests, and the spot was noted at that moment. By the time the boat stood still it was far enough from that spot to count as a new arrival, so a closed panel opened again. Rule: note where the trip ends, not where the boat is.
+- **A horizon that leans near planets.** Up stopped meaning up. Rule: the view is two angles, left-right and up-down.
+- **A view that never leans.** The answer to the entry above went too far: turning with the keys felt like sliding a camera. Rule: it leans for as long as a turn lasts and is level again after it. `node tools/walk.ts fly` checks both.
+- **Opening a panel because of a look.** Dragging the view past a landmark opened its panel over the view. Rule: a panel opens after a click, a link, the wheel, or going up to something by hand.
+- **A panel that came back.** It opens a little before the trip is over, and the spot was noted at that moment. At the end of the trip the visitor was far enough from it to count as a new arrival, so a closed panel opened again. Rule: note where the trip ends, not where the visitor is.
+- **One idea of standing still.** Walking pace is slower than what counts as resting in open space, so panels opened in mid-stride. Rule: compare a speed with the fastest there is at that spot.
 - **Clicks into the open that tilt the view.** Each click tipped it toward the click, so a few in the lower half ended staring at the sand. Rule: work from the horizon, never from the current tilt.
 - **Nothing in view with a name.** A third of what a random visitor saw was sky or ground. Rule: when no name is on the screen, the nearest one is shown at the edge with an arrow. `node tools/walk.ts chance` checks it.
 - **The wheel over the panel turned the page** instead of scrolling the words. Rule: words that go on come first, and their end holds for a moment.
@@ -29,13 +32,25 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Planning a trip past things that move.** The way was clear when planned and blocked on arrival. Rule: keep clear of the whole ring whatever turns on it, and stop the ring while someone is near it.
 - **Ignoring the ring because of the wrong distance.** The test for "already among them" used the distance to all ground, so a visitor standing on another world was let through the ring. Rule: ask exactly the question that is meant. Thousands of simulated trips found it, looking did not.
 - **Tuning with one world loaded.** The edge of the system pushed the visitor back because only one place existed. Rule: test flight with every place, even as plain balls.
-- **Many small balls to keep the boat off a rock.** They left holes where they met. Rule: few large ones, then measure what sticks out.
+- **Many small balls to keep visitors off a rock.** They left holes where they met. Rule: few large ones, then measure what sticks out.
+- **Balls round the bowl of the radio dish.** One large one kept everybody far from it, and between small ones they came through. Rule: one ball that touches the bowl from below, and hundreds of flights at it from every side.
 - **The wide arrangement on a phone.** Worlds the size of a fingernail. Rule: tall screens have positions of their own (`tall` in `src/layout.ts`).
 - **Phones at their full height.** With the bars of the browser on the screen an iPhone shows 664 points, not 844: the hint lay on two names and two worlds were under the buttons. Rule: test the sizes browsers leave, `node tools/walk.ts shapes`.
+- **Hands over the menu.** On phones they covered the hint and the buttons. Rule: what belongs to the picture stays above the bars, and goes where there is nothing to do.
+
+## On foot
+
+- **A click near a landmark meant the landmark.** Its ball took every click on the open ground round it, so nobody could walk there. Rule: where one can walk, follow the line of sight to what stands there.
+- **Lines of sight through thin walls.** They missed the wall between two samples and led into the house. Rule: fill in every spot that cannot be reached on foot and measure the free room on the filled map.
+- **Ground that takes hold of whoever flies low.** It did so over walls and roofs as well, and visitors ended up inside them. Rule: come down only where there is room to stand.
+- **Eyes that follow the ground exactly.** Going down a steep dune jerked the view. Rule: the feet follow the ground, the eyes follow the feet softly.
+- **Shadows made to be seen from the air.** Their edges on the dunes were a saw once somebody stood beside them. Rule: look again from the new place whenever visitors can go somewhere new.
 
 ## Words and page
 
-- **Words behind the 3D view.** People who hire skim. Rule: the opening screen says who he is and offers both ways in side by side, and the words are one click away from anywhere.
+- **A temple nobody had asked for.** Feedback is often dictated, and "temple" was Tempo. The projects went round a fortress for a whole version. Rule: check odd nouns against the names in `src/content.json`.
+
+- **Words behind the 3D view.** People who hire skim. Rule: the opening screen says who this is and offers both ways in side by side, and the words are one click away from anywhere.
 - **One element as panel and as page.** Both needed other sizes, focus and scrolling and broke each other. Rule: all words live on the sheet, the panel shows a copy of one part.
 - **Writing the root's class list as a whole.** Closing the words dropped the class that shows the sky, and everything stayed blue. Rule: switch single classes, and let a test count colours on the screen.
 - **`class=""` is not the same as no class.** The plain page kept its hidden parts. Rule: remove the attribute.
@@ -64,9 +79,10 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Flat shading from world positions.** 300 units from the origin the slope of a pixel drowns in rounding. Rule: pass positions counted from the eye.
 - **A shadow offset in units of depth.** It grew with the size of the body and ate fine shadows whole. Rule: measure it in texels of the shadow square.
 - **Relief lower than the shadow offset.** Low kerbs threw saw-toothed scraps of shadow. An offset that follows the slope added dots, and a higher threshold for grazing light moved the light on every planet. Rule: paint thin steps, model thick ones.
+- **More lookups for softer shadow edges.** Four more, and only where the light grazes, took twice the GPU time everywhere, also where they never ran. Spreading the nine there are made the edges hairy. Rule: draw every change of the solid shader flat out against the old one. A finer square costs nothing while flying.
 - **Shadow squares as large as they can be.** 84 MB in one sheet, taller than some phones allow, for shadows that looked the same at less than a third of that. Rule: start small and enlarge a square only where a picture asks for it.
 - **Cast shadows inside the geode.** Its ragged opening threw blotches over its own facets. Rule: a hollow thing lit from inside casts none.
-- **Outlines between the parts of something seen from a fixed seat.** They left lavender patches where parts touch. Rule: outline 0 on the boat, and draw the edges that matter.
+- **Outlines between the parts of something seen from a fixed seat.** They left lavender patches where parts touch. Rule: outline 0 where only one side is ever seen, and draw the edges that matter.
 - **See-through solids.** The back faces of a bottle are inked like any outline, so glass never looks like glass. Rule: nothing transparent.
 
 ## Modelling
@@ -76,6 +92,10 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Dunes over the side of the planet.** The edge looked like a peeled potato. Rule: sand on the level top, bare rock down the side.
 - **Things that turn into eyes and tools.** A bell with its clapper level with the rim, a round boss, two craters side by side: all eyes. Equal fingers on a claw: a spanner. A star plan on a ball: a gear. Rule: look at the silhouette from every side before adding detail, and ask what else it could be.
 - **A boat's nose drawn as a roof.** A flat deck with trim beside it read as the gable of a house. Rule: sink the deck below the rail and let the planks meet at the stem.
+- **Single flat faces on a smooth shape.** A fold on every side of a triangle made it flat, and John had bright specks beside the mouth. Rule: skin and cloth never fall back to flat shading.
+- **The usual grid for a face.** Points rounded to the step that suits a house moved lips and lids. Rule: `step: 0.0001` for whatever is seen from an arm's length.
+- **Judging a figure by its parts.** Head, body and arms were each right alone, and then the ball stood 8 cm deep in the jacket. Rule: look at every moment of the movement with everything in place.
+- **Dark ink on dark cloth.** The folds vanished. Rule: light seams on dark things.
 - **Loose edge ink on sculpted rock.** Every fold drew its own dash and rock looked like scratched glass. Rule: join folds into strokes, drop the short ones, taper the ends (`ink({ min, taper, round })`).
 - **An even grid for planet ground.** Coarse next to a landmark, wasteful elsewhere. Rule: split triangles by the error they leave (`ground` in `tools/bake/terrain.ts`).
 - **Sculpted openings with thin lips, cracks narrower than a sculpting cell, craters in flat-faced rock.** All came out ragged. Rule: build rows outward from the opening's edge, cut faceted rock with planes, cover a hole with a lofted ring.
@@ -133,9 +153,10 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Optimising the shader by eye.** Two rewrites looked cheaper and measured the same. Rule: take one pass out at a time to see where the time goes.
 - **Comparing pictures in YUV.** The difference came out plain green. Rule: compare in RGB (`format=gbrp`).
 - **Comparing a peak with an average.** The check of the crossfades reported a bump that was none. Rule: mean with mean, peak with peak.
+- **Walks that never failed.** Two new ones passed with the thing they check taken out. Rule: break it in a copy first and see the walk notice.
 - **Only scripted walks.** They do what the author would do, and passed while a random visitor was lost a third of the time. Rule: let chance click too.
 - **A check that changed what it checked.** The packer opened its own output, and on a Node `Buffer` `slice()` is a view, so opening it undid the packing. Rule: read back the finished file.
 - **Blaming the site for a test browser.** The Windows build of Safari's engine loses a canvas that changes its size and draws all weights of a font alike. A bare canvas and a font of Windows did the same. Rule: try it without any code of the site first.
 - **A new browser for every picture.** After a few hundred runs Windows took minutes to let go of the ended ones and every timing was off. Rule: tools share one browser that closes itself when idle; only measurements start their own.
-- **A pilot that shared its browser.** Pages opened by other tools took the focus and the boat let go of the controls. Rule: anything that holds a button gets a browser of its own.
+- **A pilot that shared its browser.** Pages opened by other tools took the focus and the controls were let go of. Rule: anything that holds a button gets a browser of its own.
 - **Chains with `&&` that stop half way.** The old file was measured. Rule: check the number that should have changed.

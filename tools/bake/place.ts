@@ -1,6 +1,8 @@
 // Standing things on a planet.
 import { type Quat, type Vec3, DEG, cross, norm, qaxis, qbetween, qmul, rotate } from '../../src/math.ts';
 import type { Mesh } from './mesh.ts';
+import type { Model } from './model.ts';
+import type { Part } from './pack.ts';
 import type { Height } from './terrain.ts';
 
 /** A spot on the ground with its own axes: Y up, turned about it. */
@@ -64,3 +66,36 @@ export const beside = (dir: Vec3, deg: number, turn: number): Vec3 => {
   const [a, t] = [deg * DEG, turn * DEG];
   return rotate([0, 0, 0] as Vec3, [Math.sin(a) * Math.sin(t), Math.cos(a), Math.sin(a) * Math.cos(t)], q);
 };
+
+/* ---------- whole landmarks ---------- */
+
+/** Everything that makes up a landmark, `size` times as large and turned, still round the same middle. */
+export const enlarge = (parts: readonly Part[], size: number, turn: Quat = [0, 0, 0, 1]): Part[] =>
+  parts.map((p) => {
+    // what rides on another part goes where that one goes
+    if (p.on) return p;
+    const places = p.places ?? [{ pos: p.pos ?? ([0, 0, 0] as Vec3), quat: p.quat ?? ([0, 0, 0, 1] as Quat) }];
+    return {
+      ...p,
+      pos: undefined,
+      quat: undefined,
+      lines: (p.lines ?? 160) * size,
+      ...(p.reach ? { reach: p.reach * size } : {}),
+      ...(p.motion?.kind === 'slide' ? { motion: { ...p.motion, amount: p.motion.amount * size } } : {}),
+      places: places.map((l) => ({ pos: turned(l.pos, size, turn), quat: qmul([0, 0, 0, 1] as Quat, turn, l.quat), scale: (l.scale ?? 1) * size })),
+    };
+  });
+/** A point of such a landmark. */
+export const turned = (p: Vec3, size: number, turn: Quat): Vec3 => {
+  const q = rotate([0, 0, 0] as Vec3, p, turn);
+  return [q[0] * size, q[1] * size, q[2] * size];
+};
+/** A whole model that way, with its shadows and its stops. */
+export const grown = (m: Model, size: number, turn: Quat = [0, 0, 0, 1]): Model => ({
+  ...m,
+  parts: enlarge(m.parts, size, turn),
+  reach: m.reach * size,
+  solid: m.solid * size,
+  close: m.close.map((c) => ({ ...c, pos: turned(c.pos, size, turn), reach: c.reach * size })),
+  stops: Object.fromEntries(Object.entries(m.stops).map(([id, s]) => [id, { ...s, pos: turned(s.pos, size, turn), look: turned(s.look, size, turn), ...(s.mark ? { mark: { pos: turned(s.mark.pos, size, turn), radius: s.mark.radius * size } } : {}) }])),
+});

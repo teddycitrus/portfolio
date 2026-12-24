@@ -54,7 +54,7 @@ export const barrel = (seed: number, r: number): Mesh => {
   const rand = rng(seed);
   for (let i = 0; i < 3; i += 1) {
     const a = rand() * TAU;
-    m.add(ball(r * 0.16, 8, 5, i ? C.pennant : C.red).move(Math.cos(a) * r * 0.25, r * 1.52, Math.sin(a) * r * 0.25));
+    m.add(ball(r * 0.16, 8, 5, i ? C.amber : C.red).move(Math.cos(a) * r * 0.25, r * 1.52, Math.sin(a) * r * 0.25));
   }
   return m;
 };

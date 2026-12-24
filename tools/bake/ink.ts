@@ -7,6 +7,9 @@ export interface Stroke {
   b: Vec3;
   wa: number;
   wb: number;
+  /** what the ends follow on a figure that moves */
+  ba?: number;
+  bb?: number;
 }
 export interface Segment {
   a: Vec3;

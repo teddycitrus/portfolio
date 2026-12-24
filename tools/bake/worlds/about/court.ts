@@ -8,7 +8,7 @@ export const volleyball = (r: number): Mesh => {
   const m = ball(r, 20, 12, C.bone);
   // three bands of three panels each, the way a real one is stitched
   const field = (k: number) => (p: Vec3) => Math.abs(p[k] / r + 0.28 * Math.sin((p[(k + 1) % 3] / r) * 1.6)) - 0.3;
-  m.cut(field(0), { w: 0.5, inside: C.pennant, where: (p) => Math.abs(p[2]) > Math.abs(p[1]) * 0.9 });
+  m.cut(field(0), { w: 0.5, inside: C.amber, where: (p) => Math.abs(p[2]) > Math.abs(p[1]) * 0.9 });
   m.cut(field(1), { w: 0.5, inside: C.teal, where: (p) => Math.abs(p[0]) > Math.abs(p[2]) * 0.9 });
   return m;
 };

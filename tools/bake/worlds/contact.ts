@@ -1,12 +1,13 @@
 // Contact: a lonely lump of ice with a radio dish on it. Someone lives beside it and listens.
 import { type Quat, type Vec3, DEG, add, qaxis, qmul, rotate } from '../../../src/math.ts';
 import { Bvh, drop } from '../bvh.ts';
+import type { Walk } from '../land.ts';
 import { Mesh } from '../mesh.ts';
 import type { Ball, Model, View } from '../model.ts';
 import type { Part } from '../pack.ts';
 import { LAMP, cabin, lamp, mailbox, mast } from './contact/cabin.ts';
 import { AXLE, RAISED, TURN, head, pier } from './contact/dish.ts';
-import { LUMP, PAD, rock } from './contact/rock.ts';
+import { PAD, rock } from './contact/rock.ts';
 
 const about = (axis: Vec3, deg: number): Quat => qaxis([0, 0, 0, 1] as Quat, axis, deg * DEG);
 /** Bearing the bowl looks out on, in the middle of its slow sweep. */
@@ -15,11 +16,23 @@ const PIER: Vec3 = [1.3, PAD, -0.6];
 const POLE: Vec3 = [-6.3, PAD, -1.9];
 const HUT: Vec3 = [-4.3, PAD, 2.7];
 
+const land = rock();
+const tree = new Bvh(land);
+/** Height of the ground, counted from the pad. */
+const fall = (x: number, z: number): number => drop(tree, [x, PAD, z], [0, -1, 0], 6)[1] - PAD;
+
+/** A ball `up` the axis of the bowl and `out` from it, halfway through the sweep. */
+const at = (up: number, radius: number, out = 0, turn = 0): Ball => {
+  const p: Vec3 = [Math.cos(turn * DEG) * out, up, Math.sin(turn * DEG) * out];
+  rotate(p, p, qmul([0, 0, 0, 1] as Quat, about([0, 1, 0], AIM), about([1, 0, 0], 90 - RAISED)));
+  return { pos: add(p, p, [PIER[0], PAD + TURN + AXLE, PIER[2]]), radius };
+};
+/** The bowl and its receiver keep moving, so they are not part of the measured shape. */
+export const posts: Ball[] = [at(2.6, 2.7), at(4.6, 2.4), at(6.4, 1.3), ...Array.from({ length: 10 }, (_, i) => at(3, 1.6, 5.2, i * 36))];
+/** The pad on top can be walked on, up to where it breaks off. Whoever takes off under the bowl slides up along the back of it. */
+export const walk: Walk = { ground: 'contact-rock', half: 11.4, cell: 0.6, within: (x, z) => tree.ray([x, PAD + 1, z], [0, -1, 0], 1.12) >= 0, roof: at(12, 10.9) };
+
 export const model = (): Model => {
-  const land = rock();
-  const tree = new Bvh(land);
-  /** Height of the ground, counted from the pad. */
-  const fall = (x: number, z: number): number => drop(tree, [x, PAD, z], [0, -1, 0], 6)[1] - PAD;
   const base = new Mesh();
   base.add(pier().turnY(-8).move(...PIER));
   base.add(cabin().turnY(-24).move(...HUT));
@@ -41,20 +54,6 @@ export const model = (): Model => {
   };
 };
 
-/** Middle of the bowl's opening, halfway through the sweep. */
-const bowl = rotate([0, 0, 0] as Vec3, [0, 4.5, 0], qmul([0, 0, 0, 1] as Quat, about([0, 1, 0], AIM), about([1, 0, 0], 90 - RAISED)));
-/** The boat stays out of these. */
-export const solids: Ball[] = [
-  { pos: [0, 0, 0], radius: 12.6 },
-  { pos: [-5, 3, -7.5], radius: 5.6 },
-  { pos: LUMP, radius: 8.6 },
-  { pos: [LUMP[0] + 4.8, LUMP[1] - 2.1, LUMP[2] - 2], radius: 5.2 },
-  { pos: [LUMP[0] + 5.4, LUMP[1] + 2.6, LUMP[2] - 1.2], radius: 3.8 },
-  { pos: [HUT[0], PAD + 1.5, HUT[2]], radius: 2.4 },
-  { pos: [PIER[0], PAD + 2.4, PIER[2]], radius: 3.4 },
-  { pos: add([0, 0, 0] as Vec3, bowl, [PIER[0], PAD + TURN + AXLE, PIER[2]]), radius: 7 },
-  ...[[3.2, 2.2], [8, 1.9], [12, 1.7]].map(([up, radius]): Ball => ({ pos: [POLE[0], PAD + up, POLE[2]], radius })),
-];
 export const views: Record<string, View> = {
   porch: { pos: [-3, PAD + 2.4, 12], look: [-1.6, PAD + 2.2, 0], up: [0, 1, 0] },
   left: { pos: [-34, 16, 8], look: [0, 6, 0], up: [0, 1, 0] },

@@ -34,6 +34,8 @@ export class Mesh {
   o: number[] = [];
   /** ink strokes */
   s: Stroke[] = [];
+  /** for a figure that moves: what each vertex follows, from `skin` in src/bones.ts; empty for everything else */
+  b: number[] = [];
 
   get triangles(): number {
     return this.t.length / 3;
@@ -69,13 +71,16 @@ export class Mesh {
     m.k = this.k.slice();
     m.g = this.g.slice();
     m.o = this.o.slice();
-    m.s = this.s.map((s) => ({ a: [...s.a], b: [...s.b], wa: s.wa, wb: s.wb }));
+    m.s = this.s.map((s) => ({ ...s, a: [...s.a], b: [...s.b] }));
+    m.b = this.b.slice();
     return m;
   }
 
   add(...others: (Mesh | readonly Mesh[])[]): this {
     for (const o of others.flat() as Mesh[]) {
       const base = this.p.length / 3;
+      if (o.b.length) for (let i = this.b.length; i < base; i += 1) this.b.push(0);
+      for (const id of o.b) this.b.push(id);
       for (const v of o.p) this.p.push(v);
       for (const i of o.t) this.t.push(i + base);
       for (const c of o.c) this.c.push(c);
@@ -158,6 +163,13 @@ export class Mesh {
   }
   mirrored(axis: 'x' | 'y' | 'z'): Mesh {
     return this.clone().scale(axis === 'x' ? -1 : 1, axis === 'y' ? -1 : 1, axis === 'z' ? -1 : 1);
+  }
+
+  /** Ties every point and stroke to the bones of src/bones.ts. Comes last: points made afterwards would follow nothing. */
+  bind(fn: (p: Vec3) => number): this {
+    this.b = Array.from({ length: this.p.length / 3 }, (_, i) => fn(this.at(i)));
+    for (const s of this.s) [s.ba, s.bb] = [fn(s.a), fn(s.b)];
+    return this;
   }
 
   /* ---------- colour ---------- */

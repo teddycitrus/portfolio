@@ -4,8 +4,11 @@ import { move } from './gl/motion.ts';
 import { type Camera, type Item, Renderer, itemsOf } from './gl/renderer.ts';
 import { makeStars } from './gl/stars.ts';
 import { breath, loadWorld } from './gl/world.ts';
+import { type John, createJohn } from './john.ts';
+import { type Land, landOf } from './land.ts';
 import { PLACES, type Place, RING, SUN, placeOf, ringAt } from './layout.ts';
-import { AXES, type Quat, type V, type Vec3, TAU, add, clamp, copy, dist, dot, ease, len, mad, mat4, modelMatrix, norm, qaxis, qmul, rotate, scale, set, smooth, sub, unrotate, v3 } from './math.ts';
+import { type V, type Vec3, TAU, add, clamp, copy, dist, dot, ease, len, mad, norm, scale, smooth, sub, v3 } from './math.ts';
+import { type Suit, createSuit } from './suit.ts';
 import type { Head } from './world.ts';
 import file from './world.bin';
 
@@ -14,22 +17,14 @@ export interface StopAt extends Stop {
   /** the landmark itself, wherever it is by now, and how far from it the stop is */
   look: Vec3;
   far: number;
+  /** middle and radius of the ball that stands for it: pointed at to go there, with its name over it */
+  mark: Vec3;
+  wide: number;
   /** turn of the ring at which the stop has a free view */
   turn?: number;
 }
 export interface Hull extends Body {
   place: string;
-}
-
-/** How the boat sits under the view. */
-export interface Pose {
-  bank: number;
-  swayX: number;
-  swayY: number;
-  /** 0 out of sight below, 1 in its place */
-  aboard: number;
-  /** how much lower than usual that is, for screens with little width */
-  low: number;
 }
 
 /** A body with what belongs to it and where that was made. One with an `angle` goes round on the ring. */
@@ -38,11 +33,11 @@ interface Load {
   place: Place;
   angle?: number;
   hulls: { hull: Hull; pos: Vec3 }[];
-  stops: { stop: StopAt; pos: Vec3; look: Vec3 }[];
+  stops: { stop: StopAt; pos: Vec3; look: Vec3; mark: Vec3 }[];
 }
 
-/** The light on the boat turns with it: over the left shoulder, whichever way it heads. */
-const LANTERN: Vec3 = norm(v3(), [-0.72, 0.4, 0.56]);
+/** From John's feet to the middle of everything the figure and its ball do. */
+const MIDDLE: Vec3 = [0, 1.5, 0];
 /** Hulls thinner than this never hide what is behind them for long. */
 const THICK = 11;
 const CRUISE = 360 / RING.period;
@@ -50,8 +45,6 @@ const CRUISE = 360 / RING.period;
 const off = v3();
 const by = v3();
 const at = v3();
-const spin: Quat = [0, 0, 0, 1];
-const nose: Quat = [0, 0, 0, 1];
 
 /** Ground distance along a direction from a baked map, with a value between neighbouring cells. */
 const groundOf = (map: Uint8Array, rows: number, low: number, high: number) => {
@@ -74,16 +67,17 @@ export class Stage {
   ready = false;
   stops: StopAt[] = [];
   hulls: Hull[] = [];
+  /** those that hide what is behind them; one can look through the station */
+  private walls: Hull[] = [];
+  /** where one can walk */
+  lands: Land[] = [];
   /** balls all along the ring, for trips to keep clear of whatever is where by then */
   ring: Body[] = [];
-  /** where the compass points */
-  aim: Vec3 | null = null;
-  private readonly boat: Item[] = [];
-  private readonly boatRoot = { model: mat4() } as Item;
-  private boatBody = -1;
-  private needle: Item | undefined;
-  private rest: Quat = [0, 0, 0, 1];
-  private heading = 0;
+  /** what the visitor sees of themselves */
+  suit: Suit | undefined;
+  /** the visitor asked for less motion */
+  calm = false;
+  private figure: John | undefined;
   private lamp: Item | undefined;
   private readonly loads: Load[] = [];
   private readonly made = PLACES.map((p) => [...p.pos] as Vec3);
@@ -115,11 +109,19 @@ export class Stage {
       await breath();
       r.bodies = [...head.bodies];
       for (const [i, b] of head.bodies.entries()) r.items.push(...itemsOf(w.chunks.slice(...b.chunks), i, b.pos));
-      this.lamp = r.items.find((i) => i.chunk.name === 'contact-lamp');
-      this.board(itemsOf(w.chunks.slice(...head.boat), r.bodies.length, [0, 0, 0]));
+      const part = (name: string): Item | undefined => r.items.find((i) => i.chunk.name === name);
+      this.lamp = part('contact-lamp');
+      const [john, ball] = [part('john'), part('john-ball')];
+      if (john && ball) {
+        this.figure = createJohn(john, ball);
+        r.figure = { body: john.body, items: [john, ball], pos: v3(), reach: 1.65, deep: 9 };
+      }
+      this.suit = createSuit(r, w.chunks.slice(...head.suit));
       r.castShadows();
-      this.stops = head.stops.map((s) => ({ ...s, far: dist(s.pos, s.look) }));
+      this.stops = head.stops.map((s) => ({ ...s, far: dist(s.pos, s.look), mark: [s.mark[0], s.mark[1], s.mark[2]], wide: s.mark[3] }));
+      this.lands = head.lands.map((l) => landOf(l, w.blobs[`floor-${l.id}`], w.blobs[`room-${l.id}`], placeOf(l.id).pos));
       this.hulls = head.hulls.map(({ map, ...h }) => ({ ...h, ground: map ? groundOf(w.blobs[`ground-${h.id}`], map.rows, map.low, map.high) : () => h.radius }));
+      this.walls = this.hulls.filter((h) => h.radius >= THICK && h.place !== 'experience');
       for (const [body, { angle }] of head.bodies.entries()) {
         const stops = this.stops.filter((_, i) => head.stops[i].body === body);
         const hulls = this.hulls.filter((_, i) => head.hulls[i].body === body);
@@ -128,7 +130,7 @@ export class Stage {
           place: placeOf(hulls[0].place),
           angle,
           hulls: hulls.map((hull) => ({ hull, pos: [...hull.pos] })),
-          stops: stops.map((stop) => ({ stop, pos: [...stop.pos], look: [...stop.look] })),
+          stops: stops.map((stop) => ({ stop, pos: [...stop.pos], look: [...stop.look], mark: [...stop.mark] })),
         });
       }
       this.ready = true;
@@ -148,17 +150,6 @@ export class Stage {
     r.castShadows();
     for (const l of this.loads) this.carry(l);
     r.gone = false;
-  }
-
-  /** Puts the boat's things on a body of their own that moves with the view. */
-  private board(items: Item[]): void {
-    this.boatBody = this.r.bodies.length;
-    this.r.bodies.push({ id: '', pos: v3(), reach: 1, solid: 0, shadow: 0, close: [], rim: [1, 0.9, 0.8, 0.12], front: true, sun: [...LANTERN] });
-    for (const it of items) it.on ??= this.boatRoot;
-    this.r.items.push(...items);
-    this.boat.push(...items);
-    this.needle = items.find((i) => i.chunk.name === 'boat-needle');
-    if (this.needle) this.rest = [...this.needle.quat];
   }
 
   /**
@@ -194,6 +185,7 @@ export class Stage {
     for (const s of stops) {
       add(s.stop.pos, s.pos, off);
       add(s.stop.look, s.look, by);
+      add(s.stop.mark, s.mark, by);
     }
   }
   /** Moves the places to where they suit a tall screen or a wide one. */
@@ -203,6 +195,20 @@ export class Stage {
     // with a margin, as the balls leave dents between them
     const thick = 5 + Math.max(...this.loads.filter((l) => l.angle !== undefined).flatMap((l) => l.hulls.map((h) => h.hull.radius)));
     this.ring = Array.from({ length: 24 }, (_, i) => ({ id: '', pos: add(v3(), placeOf('projects').pos, ringAt(v3(), i * 15)), radius: thick, top: thick, ground: () => thick }));
+  }
+  /** John waves again to someone who clicks on that part of the world. */
+  greet(stop: string): void {
+    if (stop === 'about-hello') this.figure?.greet();
+  }
+  /** How far along a line of sight John stands, or Infinity. */
+  john(eye: V, dir: V): number {
+    const { figure } = this.r;
+    if (!figure) return Infinity;
+    const [x, z] = [figure.items[0].pos[0] - eye[0], figure.items[0].pos[2] - eye[2]];
+    const flat = Math.hypot(dir[0], dir[2]) + 1e-6;
+    const far = (x * dir[0] + z * dir[2]) / flat;
+    const high = eye[1] + (far / flat) * dir[1] - figure.items[0].pos[1];
+    return far > 0 && Math.abs(x * dir[2] - z * dir[0]) / flat < 0.45 && high > 0 && high < 1.95 ? far / flat : Infinity;
   }
   /** Is the landmark of a stop where the stop looks, or still on its way there? */
   there(s: StopAt): boolean {
@@ -215,16 +221,21 @@ export class Stage {
   }
 
   /** `vel` is the visitor's movement in units a second, `rush` how much of the long streaks of the launch to show. */
-  render(cam: Camera, vel: V, pose: Pose, rush: number, time: number, dt: number): void {
+  render(cam: Camera, vel: V, rush: number, time: number, dt: number): void {
     const { r } = this;
     const eye = cam.pos;
     if (this.ready) {
       this.seenFor += dt;
       r.deep = 1 - 0.74 * smooth(0, 0.7, this.seenFor);
       this.air(eye);
-      this.sail(cam, pose, dt);
       if (this.lamp) this.lamp.visible = time % 2.4 < 1.5;
       move(r.items, time, eye);
+      const { figure } = r;
+      if (figure && figure.items[0].far < 200) {
+        this.figure!.step(time, dt, eye, this.calm);
+        // high enough to have the ball in it at its highest
+        add(figure.pos, figure.items[0].pos, MIDDLE);
+      }
     }
     const speed = Math.hypot(vel[0], vel[1], vel[2]);
     const calm = 1 - 0.55 * r.air.amount;
@@ -259,34 +270,6 @@ export class Stage {
     }
   }
 
-  /** The boat follows the view, a little late. */
-  private sail(cam: Camera, pose: Pose, dt: number): void {
-    const { r } = this;
-    const q = nose;
-    const turn = spin;
-    qmul(q, cam.quat, qaxis(turn, AXES[2], -pose.bank));
-    qmul(q, q, qaxis(turn, AXES[1], pose.swayX));
-    qmul(q, q, qaxis(turn, AXES[0], -pose.swayY));
-    set(at, 0, -1.1 * (1 - pose.aboard) ** 2 - pose.low, 0);
-    modelMatrix(this.boatRoot.model, add(at, cam.pos, rotate(at, at, cam.quat)), q);
-    const body = r.bodies[this.boatBody];
-    set(body.pos, cam.pos[0], cam.pos[1], cam.pos[2]);
-    rotate(body.sun!, LANTERN, q);
-    for (const it of this.boat) it.visible = pose.aboard > 0.01;
-    if (this.needle && this.aim) {
-      // the way to go, in the dial's own axes
-      const d = sub(at, this.aim, cam.pos);
-      unrotate(d, d, q);
-      unrotate(d, d, this.rest);
-      const goal = Math.atan2(-d[0], -d[2]);
-      let gap = (goal - this.heading) % TAU;
-      if (gap > Math.PI) gap -= TAU;
-      if (gap < -Math.PI) gap += TAU;
-      this.heading += gap * ease(dt, 0.35);
-      qmul(this.needle.quat, this.rest, qaxis(turn, AXES[1], this.heading));
-    }
-  }
-
   /**
    * Can the visitor see this point, or is something big in the way? What the point is part of does not count, nor does
    * anything of the place `own`.
@@ -294,8 +277,8 @@ export class Stage {
   clear(eye: V, p: V, own = ''): boolean {
     const way = sub(by, p, eye);
     const long = len(way);
-    for (const h of this.hulls) {
-      if (h.radius < THICK || h.place === own) continue;
+    for (const h of this.walls) {
+      if (h.place === own) continue;
       const o = sub(at, h.pos, eye);
       const t = clamp(dot(o, way) / (long * long));
       const pass = len(mad(o, o, way, -t));

@@ -61,7 +61,7 @@ const tone = (x: number, y: number, face: number): Color => {
       const d = Math.hypot(dx, dy);
       if (d < best) [best, light] = [d, dx * -0.6 * face + dy * 0.8];
     }
-  return light > 0 ? C.gold : C.pennant;
+  return light > 0 ? C.gold : C.amber;
 };
 
 export const leaf = (): Mesh => {
@@ -141,7 +141,7 @@ export const leaf = (): Mesh => {
   m.scale(K);
   // the stem, swelling where it was joined to the twig
   const y = (u: number) => u * K;
-  const stem = tube([[0, y(-186), 0], [0, y(-238), 0], [0, y(-300), 0], [0, y(-372), 0], [0, y(-406), 0]], (t) => [0.5, 0.47, 0.22, 0.27, 0.38][Math.round(t * 4)], 10, C.pennant, { smooth: 50 }).ink({ angle: 50, w: 0.6 });
+  const stem = tube([[0, y(-186), 0], [0, y(-238), 0], [0, y(-300), 0], [0, y(-372), 0], [0, y(-406), 0]], (t) => [0.5, 0.47, 0.22, 0.27, 0.38][Math.round(t * 4)], 10, C.amber, { smooth: 50 }).ink({ angle: 50, w: 0.6 });
   m.add(stem).move(0, y(406), 0);
   // a leaf is never flat: the side lobes fall back, the top point leans forward
   return m.warp((p) => {

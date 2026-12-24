@@ -1,5 +1,6 @@
 // Turns mouse, finger, wheel and keys into what the flight and the site understand. Every gesture means one thing: drag
-// looks round, a click or tap goes there, the wheel is the next or previous stop, keys and a pinch fly.
+// looks round, a click or tap goes there, the wheel is the next or previous stop, keys and a pinch move. The letters and
+// the arrows do the same, in the air and on the ground: ahead, back, turn left, turn right.
 import type { Controls } from './flight.ts';
 
 /** A press that moves less than this many pixels is a click; fingers are less steady. */
@@ -17,27 +18,32 @@ const TURN = 40;
 const REST = 650;
 const PAUSE = 140;
 
-const KEYS: Record<string, readonly ['ahead' | 'side' | 'turn', number]> = {
+const KEYS: Record<string, readonly ['ahead' | 'side' | 'turn' | 'lift', number]> = {
   KeyW: ['ahead', 1],
   ArrowUp: ['ahead', 1],
   KeyS: ['ahead', -1],
   ArrowDown: ['ahead', -1],
-  KeyA: ['side', -1],
-  KeyD: ['side', 1],
+  KeyA: ['turn', -1],
+  KeyD: ['turn', 1],
   ArrowLeft: ['turn', -1],
   ArrowRight: ['turn', 1],
+  KeyQ: ['side', -1],
+  KeyE: ['side', 1],
+  Space: ['lift', 1],
+  KeyC: ['lift', -1],
 };
 /** Keys that turn a page, as anywhere else. */
-const PAGES: Record<string, number> = { PageDown: 1, PageUp: -1, Space: 1 };
+const PAGES: Record<string, number> = { PageDown: 1, PageUp: -1 };
 
 export interface Input {
   readonly controls: Controls;
   /** pointer in CSS pixels, null when it is off the scene */
   readonly pointer: { x: number; y: number } | null;
   readonly dragging: boolean;
-  /** seconds the visitor has spent looking round and flying */
+  /** seconds the visitor has spent looking round, moving and going up */
   readonly looked: number;
-  readonly flown: number;
+  readonly moved: number;
+  readonly lifted: number;
   /** call once a frame; `turn` is how many radians a pixel in the middle of the screen covers */
   update(dt: number, turn: number): void;
   /** let go of everything */
@@ -45,7 +51,7 @@ export interface Input {
 }
 
 export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: number): void; step(by: number): void; active(): boolean }): Input => {
-  const controls: Controls = { ahead: 0, side: 0, turn: 0, lookX: 0, lookY: 0 };
+  const controls: Controls = { ahead: 0, side: 0, lift: 0, turn: 0, lookX: 0, lookY: 0 };
   const down = new Set<string>();
   const fingers = new Map<number, { x: number; y: number }>();
   let pointer: { x: number; y: number } | null = null;
@@ -56,7 +62,8 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
   /** distance of two fingers when they came down */
   let apart = 0;
   let looked = 0;
-  let flown = 0;
+  let moved = 0;
+  let lifted = 0;
 
   /** The spot half way between all fingers. */
   const middle = (): { x: number; y: number; wide: number } => {
@@ -157,15 +164,15 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
     if (e.ctrlKey || e.metaKey || e.altKey || !on.active()) return;
     const el = document.activeElement;
     if (PAGES[e.code]) {
-      // space presses the focused button
-      if (e.code === 'Space' && el?.matches('a, button')) return;
       e.preventDefault();
       if (!e.repeat) on.step(e.shiftKey ? -PAGES[e.code] : PAGES[e.code]);
       return;
     }
     if (!KEYS[e.code]) return;
+    // space presses the focused button
+    if (e.code === 'Space' && el?.matches('a, button')) return;
     // these scroll the panel if there is more of it and it has the focus
-    const box = /Arrow(Up|Down)/.test(e.code) && el?.closest('#panel');
+    const box = /Arrow(Up|Down)|Space/.test(e.code) && el?.closest('#panel');
     if (box && box.scrollHeight > box.clientHeight + 1) return;
     e.preventDefault();
     down.add(e.code);
@@ -191,12 +198,15 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
     get looked() {
       return looked;
     },
-    get flown() {
-      return flown;
+    get moved() {
+      return moved;
+    },
+    get lifted() {
+      return lifted;
     },
     update(dt, turn) {
       const c = controls;
-      c.ahead = c.side = c.turn = 0;
+      c.ahead = c.side = c.turn = c.lift = 0;
       for (const code of down) {
         const [axis, by] = KEYS[code];
         c[axis] = Math.max(-1, Math.min(1, c[axis] + by));
@@ -218,7 +228,8 @@ export const createInput = (canvas: HTMLCanvasElement, on: { tap(x: number, y: n
         throwing.y *= keep;
       }
       drag.x = drag.y = 0;
-      if (c.ahead || c.side) flown += dt;
+      if (c.ahead || c.side) moved += dt;
+      if (c.lift > 0) lifted += dt;
     },
     release,
   };

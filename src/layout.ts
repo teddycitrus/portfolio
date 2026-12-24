@@ -22,6 +22,8 @@ export interface Place {
   /** how far above its middle its name hangs */
   top: number;
   air?: Air;
+  /** what is there goes by its own names, from everywhere, instead of the name of the place */
+  open?: true;
   /** light its edge catches: colour and strength */
   rim: [number, number, number, number];
 }
@@ -32,22 +34,23 @@ export const SUN: Vec3 = [-900, 500, 700];
 
 /**
  * The visitor comes in at the origin, looking down -Z, and sees all of it at once: every body there is holds something to
- * read, turns its good side this way and has nothing in front of it. Up is +Y everywhere.
+ * read and turns its good side this way. The work is in the middle: the station of the current job, with the projects
+ * going round it. Up is +Y everywhere.
  */
 export const PLACES: readonly Place[] = [
-  { id: 'about', pos: [-160, -80, -272], tall: [-78, -128, -285], radius: 58, top: 72, air: { low: hex(0xfad0a5), mid: hex(0x93cbbe), top: hex(0x3e8d93), haze: 0.011, height: 34 }, rim: [0.99, 0.82, 0.66, 0.85] },
-  { id: 'experience', pos: [-176, 88, -345], tall: [-92, 178, -330], radius: 40, top: 32, rim: [0.7, 0.9, 0.86, 0.3] },
-  { id: 'projects', pos: [0, 4, -285], tall: [0, 34, -285], radius: 80, top: 52, rim: [1, 0.78, 0.8, 0.8] },
-  { id: 'awards', pos: [254, 29, -380], tall: [84, 158, -330], radius: 50, top: 52, rim: [1, 0.86, 0.55, 0.5] },
-  { id: 'contact', pos: [116, -62, -210], tall: [92, -92, -240], radius: 12, top: 26, rim: [0.75, 0.9, 1, 0.45] },
+  { id: 'about', pos: [-215, -112, -330], tall: [-78, -142, -285], radius: 58, top: 72, air: { low: hex(0xfad0a5), mid: hex(0x93cbbe), top: hex(0x3e8d93), haze: 0.011, height: 34 }, rim: [0.99, 0.82, 0.66, 0.85] },
+  { id: 'experience', pos: [0, 10, -256], tall: [0, 22, -285], radius: 62, top: 46, open: true, rim: [0.7, 0.9, 0.86, 0.3] },
+  { id: 'projects', pos: [0, 10, -256], tall: [0, 22, -285], radius: 125, top: 46, open: true, rim: [1, 0.78, 0.8, 0.8] },
+  { id: 'awards', pos: [286, 50, -415], tall: [88, 166, -330], radius: 50, top: 52, rim: [1, 0.86, 0.55, 0.5] },
+  { id: 'contact', pos: [134, -74, -214], tall: [92, -106, -240], radius: 12, top: 26, rim: [0.75, 0.9, 1, 0.45] },
 ];
 
 /**
- * One project stands in the middle of its place and the others go round it. `dip` is how far their ring leans toward the
- * visitor, `period` the seconds of a round, and `slot` the spot where a world waits while someone visits it. Degrees
- * count from the right by the near side to the left.
+ * The projects go round the station. `dip` is how far their ring leans toward the visitor, `period` the seconds of a
+ * round, and `slot` the spot where a world waits while someone visits it. Degrees count from the right by the near side
+ * to the left.
  */
-export const RING = { radius: 78, dip: 22, period: 170, slot: 137 };
+export const RING = { radius: 104, dip: 20, period: 210, slot: 137 };
 /** A spot on the ring, from the middle of the place. */
 export const ringAt = <T extends Out>(out: T, deg: number): T => {
   const across = Math.cos(deg * DEG) * RING.radius;

@@ -1,14 +1,20 @@
 // Experience: a small orbital dockyard. A slim tilted ring carries berths and cranes; the metronome in the middle keeps
-// time for the work.
+// time for the work, and for the projects that go round it.
+import { ringAt } from '../../../src/layout.ts';
 import { type Quat, type Vec3, DEG, add, qaxis, qmul, rotate } from '../../../src/math.ts';
+import { Mesh } from '../mesh.ts';
 import type { Ball, Model, View } from '../model.ts';
 import type { Part } from '../pack.ts';
+import { grown, turned } from '../place.ts';
 import { HOLD, berth } from './experience/berth.ts';
 import { RAIL, crane, stand, trolley } from './experience/crane.ts';
 import { BEAT, JOINT, PENDULUM, metronome, pendulum, stage } from './experience/metronome.ts';
 import { PIECES, RING, on, piece } from './experience/ring.ts';
 import { ship } from './experience/ship.ts';
 
+/** It hangs this much larger than it was modelled, and turned so that the metronome faces whoever arrives. */
+const SIZE = 2.1;
+const ROUND = -20;
 /** The metronome faces this way (degrees from +Z toward +X); the ring dips this much toward `LOW`. */
 const FACE = 20;
 const [TILT, LOW] = [21, 38];
@@ -40,7 +46,7 @@ const stands = CRANES.map(({ at }): Spot => ({ pos: of(ring, on(at, 0, 0)), quat
 const cranes = CRANES.map(({ at, aim }, i): Spot => ({ pos: stands[i].pos, quat: facing(at + aim) }));
 const slung = cranes.map((c): Spot => ({ pos: of(c, [0, RAIL - 0.12, 6.4]), quat: c.quat }));
 
-export const model = (): Model => {
+const small = (): Model => {
   const parts: Part[] = [
     { name: 'dock-metronome', mesh: metronome(), quat: face.quat },
     { name: 'dock-stage', mesh: stage(), quat: face.quat },
@@ -59,13 +65,24 @@ export const model = (): Model => {
     solid: 0,
     shadow: 1024,
     close: [{ pos: [0, 10, 0], reach: 13, size: 1024 }, { pos: slip.pos, reach: 10, size: 512 }],
-    stops: { 'job-tempo': { pos: [16, 10.6, 27.7], look: [0, 9.2, 0], up: [0, 1, 0] } },
+    stops: { 'job-tempo': { pos: [16, 10.6, 27.7], look: [0, 9.2, 0], up: [0, 1, 0], mark: { pos: [0, 4, 0], radius: 20 } } },
   };
 };
 
 const ball = (radius: number, s: Spot, p: Vec3): Ball => ({ pos: of(s, p), radius });
-/** The boat stays out of these, and can pass between the spokes. */
-export const solids: Ball[] = [
+/** The way of the projects round the station, as one thin line. */
+const way = (): Mesh => {
+  const m = new Mesh();
+  const at = (i: number): Vec3 => ringAt([0, 0, 0] as Vec3, (i * 360) / 144);
+  for (let i = 0; i < 144; i += 1) m.s.push({ a: at(i), b: at(i + 1), wa: 0.6, wb: 0.6 });
+  return m;
+};
+export const model = (): Model => {
+  const m = grown(small(), SIZE, turn(ROUND));
+  return { ...m, parts: [...m.parts, { name: 'dock-way', mesh: way(), lines: 1400, light: true }] };
+};
+/** The visitor stays out of these, and can pass between the spokes. */
+const balls: Ball[] = [
   // stage and metronome
   ball(10.2, face, [0, -0.1, 0]),
   ball(7, face, [0, 13, 0]),
@@ -79,7 +96,9 @@ export const solids: Ball[] = [
   // tower and arm of each crane
   ...cranes.flatMap((c) => [ball(4.6, c, [0, 7.2, -0.8]), ball(3.7, c, [0, 7.2, 6.3])]),
 ];
-export const views: Record<string, View> = {
+export const solids: Ball[] = balls.map((b) => ({ pos: turned(b.pos, SIZE, turn(ROUND)), radius: b.radius * SIZE }));
+const near = (v: View): View => ({ ...v, pos: turned(v.pos, SIZE, turn(ROUND)), look: turned(v.look, SIZE, turn(ROUND)) });
+const sides: Record<string, View> = {
   approach: { pos: [44, -1, 49], look: [0, 1, 0], up: [0, 1, 0] },
   behind: { pos: [-34, 17, -54], look: [0, 3, 0], up: [0, 1, 0] },
   below: { pos: [26, -42, 36], look: [0, 0, 0], up: [0, 1, 0] },
@@ -87,3 +106,4 @@ export const views: Record<string, View> = {
   outside: { pos: [30, 3, -58], look: [4, 7, -28], up: [0, 1, 0] },
   front: { pos: [5.5, 9, 17], look: [0, 9, 0], up: [0, 1, 0] },
 };
+export const views: Record<string, View> = Object.fromEntries(Object.entries(sides).map(([id, v]) => [id, near(v)]));

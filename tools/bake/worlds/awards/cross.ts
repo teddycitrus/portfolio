@@ -40,7 +40,7 @@ const beam = (a: Vec2, b: Vec2, z: number): Mesh => {
   for (let i = 1; i < k - 1; i += 1) m.tri(rows[0][0], rows[0][i + 1], rows[0][i], C.ochre, 0).tri(rows[6][0], rows[6][i], rows[6][i + 1], C.hot, 0);
   // which side of the ridge the light falls on: the left one
   const left = n[0] < 0;
-  const tones = [left ? C.hot : C.ochre, left ? C.hot : C.ochre, left ? C.gold : C.pennant, left ? C.pennant : C.gold, left ? C.ochre : C.hot, left ? C.ochre : C.hot, left ? C.ochre : C.hot, left ? C.pennant : C.gold, left ? C.gold : C.pennant, left ? C.hot : C.ochre];
+  const tones = [left ? C.hot : C.ochre, left ? C.hot : C.ochre, left ? C.gold : C.amber, left ? C.amber : C.gold, left ? C.ochre : C.hot, left ? C.ochre : C.hot, left ? C.ochre : C.hot, left ? C.amber : C.gold, left ? C.gold : C.amber, left ? C.hot : C.ochre];
   for (let i = 0; i < m.c.length; i += 1) if (m.c[i] < k) m.c[i] = tones[m.c[i]];
   return outward(m);
 };

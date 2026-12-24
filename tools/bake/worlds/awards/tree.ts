@@ -17,7 +17,7 @@ const B: [Vec3, Vec3] = [[-1.35, -2.0, 0], [1.6, -2.3, 0]];
 
 /** Light, middle and dark tone. */
 type Tones = readonly [Color, Color, Color];
-const GOLD: Tones = [C.hot, C.gold, C.pennant];
+const GOLD: Tones = [C.hot, C.gold, C.amber];
 const BONE: Tones = [C.dish, C.bone, C.ringCream];
 const GEM: Tones = [C.amethystPale, C.amethyst, C.amethystDeep];
 const SUN = norm([0, 0, 0] as Vec3, [-0.62, 0.5, 0.6]);

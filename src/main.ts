@@ -3,7 +3,7 @@ import { type Score, createScore } from './audio/index.ts';
 import { type Flight, TUNING, createFlight } from './flight.ts';
 import { createInput } from './input.ts';
 import { PLACES, type PlaceId, offRing, placeOf } from './layout.ts';
-import { type Vec3, DEG, clamp, copy, dist, dot, ease, lerp, norm, rotate, smooth, sub, unrotate, v3 } from './math.ts';
+import { type Vec3, DEG, clamp, copy, dist, dot, ease, len, lerp, norm, rotate, smooth, sub, unrotate, v3 } from './math.ts';
 import { createPage } from './page.ts';
 import { Stage, type StopAt } from './stage.ts';
 
@@ -20,6 +20,8 @@ const WRAP = 420;
 const ARRIVE = 2.4;
 /** The worlds on the ring keep still while the visitor is this close to their way. */
 const ROOM = 30;
+/** How far off the ground can be pointed at to go there. */
+const WALK = 90;
 /** Where the visitor arrives: far enough out for every world and its name to be on the screen. Tall ones have an arrangement of their own. */
 const home: Vec3 = [0, 0, 0];
 let tall = false;
@@ -31,7 +33,7 @@ const settle = (): void => {
   wide = Math.tan(30 * DEG) * clamp((0.62 * h) / w, 1, 1.5);
   // half the width of it all and how far off that is; how high the highest name hangs and how much further off; the
   // pixels that buttons and menu take from the height
-  const [span, off, high, more] = tall ? [165, 285, 210, 45] : [335, 360, 120, -15];
+  const [span, off, high, more] = tall ? [165, 285, 218, 45] : [335, 360, 84, -104];
   const bars = w > 760 ? 192 : 252;
   const need = Math.max((span * h) / w, (high * h) / Math.max(h - bars, 100) - more * wide) / wide;
   home[2] = Math.max(0, need - off);
@@ -44,7 +46,7 @@ let score: Score | null = null;
 let state: 'gate' | 'launch' | 'fly' = 'gate';
 /** the sheet with all the words is open; the world goes on behind it */
 let reading = false;
-/** the stop whose panel is open, and the one the boat is taking the visitor to */
+/** the stop whose panel is open, and the one the visitor is on the way to */
 let docked: StopAt | null = null;
 let going: StopAt | null = null;
 /** where the visitor was when the panel opened, and the number of the last stop that was, -1 before the first */
@@ -52,12 +54,12 @@ const berth: Vec3 = [0, 0, 0];
 let seen = -1;
 /** the place the visitor is at, if any */
 let here: PlaceId | '' = '';
-/** asked for before the boat could go */
+/** asked for before anything could be reached */
 let wish: string | null = null;
 let focusNext = false;
 /** closed by hand here: do not open it again until the visitor has moved on */
 let shut: StopAt | null = null;
-/** the visitor has been flying by hand since the last trip, and for how long they have rested now */
+/** the visitor has been moving by hand since the last trip, and for how long they have rested now */
 let steered = false;
 let rested = 0;
 
@@ -75,7 +77,7 @@ const start = (): void => {
   score ??= createScore(!page.loud, still);
   score.start();
   score.sfx('launch');
-  // the few pictures there are arrive while the boat does
+  // the few pictures there are arrive while the visitor does
   for (const s of page.stops) page.warm(s.id);
 };
 
@@ -132,7 +134,7 @@ const dock = (s: StopAt): void => {
   docked = s;
   going = null;
   steered = false;
-  // the panel opens a moment before the boat has come to rest
+  // the panel opens a moment before the trip is over
   copy(berth, flight!.target?.pos ?? flight!.pos);
   seen = stage!.stops.indexOf(s);
   page.show(s.id, focusNext);
@@ -222,8 +224,8 @@ const page = createPage({
   near: () => {
     if (state === 'fly') score?.sfx('hover');
   },
-  // the cross leads back out to where everything is in view
-  close: () => visit(''),
+  // the cross leads back out to where everything is in view; whoever stands on the ground stays there, to walk about
+  close: () => (flight?.afoot ? close() : visit('')),
   read: (open) => {
     // whoever puts the sheet away with a click has seen enough of the opening screen
     start();
@@ -238,7 +240,7 @@ const input = createInput(canvas, {
   active: () => state === 'fly' && !reading,
   tap: (x, y) => {
     const hit = pick(x, y);
-    if (hit && hit === docked?.id) return;
+    if (hit && hit === docked?.id) return stage!.greet(hit);
     if (hit) {
       score?.sfx('select');
       return visit(hit);
@@ -264,7 +266,10 @@ window.addEventListener('keydown', (e) => {
     if (reading && stage) {
       read(false);
       note(docked?.id ?? null);
-    } else if (state === 'fly') visit('');
+    } else if (state === 'fly') {
+      if (docked && flight?.afoot) close();
+      else visit('');
+    }
     return;
   }
   // any plain key starts
@@ -275,7 +280,6 @@ window.addEventListener('keydown', (e) => {
 /* ---------- the loop ---------- */
 
 const cam = { pos: v3(), quat: [0, 0, 0, 1] as [number, number, number, number], fov: 60 * DEG, shiftX: 0, shiftY: 0 };
-const pose = { bank: 0, swayX: 0, swayY: 0, aboard: 0, low: 0 };
 const vel: Vec3 = [0, 0, 0];
 const spot: Vec3 = [0, 0, 0];
 const ahead: Vec3 = [0, 0, -1];
@@ -300,11 +304,13 @@ const frame = (now: number): void => {
   if (flight) {
     input.update(dt, (2 * Math.tan(cam.fov / 2)) / innerHeight);
     if (state === 'fly' || (state === 'launch' && flight.target)) flight.step(dt, input.controls);
-    for (let i = 0; i < 4; i += 1) cam.quat[i] = flight.quat[i];
+    // whoever asked for less motion gets a view that neither leans nor bobs
+    const view = calm.matches ? flight.quat : flight.tilt;
+    for (let i = 0; i < 4; i += 1) cam.quat[i] = view[i];
     copy(vel, flight.vel);
-    [pose.bank, pose.swayX, pose.swayY] = [flight.bank, flight.swayX, flight.swayY];
   }
   copy(cam.pos, flight?.pos ?? home);
+  if (flight && !calm.matches) cam.pos[1] += flight.bob;
   if (state === 'gate') {
     way.left = AFAR + 14 * Math.sin(clock * 0.12);
     vel[2] = -3;
@@ -317,31 +323,49 @@ const frame = (now: number): void => {
     vel[2] -= way.speed;
   }
   cam.pos[2] += way.left;
-  pose.aboard += ((state === 'gate' ? 0 : 1) - pose.aboard) * ease(dt, 0.3) * smooth(0.2, 0.7, since);
-  pose.low = tall ? 0.3 : 0;
 
   if (state !== 'gate') travel(dt);
   else stage.orbit(dt, calm.matches ? 'halt' : 'on');
   look(dt);
+  if (flight) dress(dt, now / 1000, flight);
+  stage.calm = calm.matches;
   // moving parts read the page's own clock, as the music does, so the metronome keeps time with it
-  stage.render(cam, vel, pose, smooth(130, 380, way.speed), now / 1000, dt);
+  stage.render(cam, vel, smooth(130, 380, way.speed), now / 1000, dt);
   if (!reading) label();
   if ((beat += dt) > 0.1) {
     beat = 0;
     score?.update(weights, flight?.speed ?? 0);
   }
 };
+/** Moves the visitor's own arms, and lets the jets and the ground be heard. */
+let [bursts, landings] = [0, 0];
+const dress = (dt: number, time: number, f: Flight): void => {
+  const suit = stage?.suit;
+  if (!suit) return;
+  suit.step(dt, time, cam, f, input.controls, docked ? 0 : 1 - free.h / innerHeight, state !== 'fly' || !!docked || reading || f.afoot, calm.matches);
+  if (suit.bursts !== bursts && !going) score?.sfx('jet');
+  if (f.landings !== landings && !f.target) score?.sfx('land');
+  [bursts, landings] = [suit.bursts, f.landings];
+};
 /** how much of the music belongs to each place */
 const weights = { about: 0, experience: 0, projects: 0, awards: 0, contact: 0 };
 
-/** Opens and closes the panel as the boat comes and goes. */
+/** How far away a place is, as a share of the distance at which one is no longer there. */
+const near = (p: (typeof PLACES)[number]): number => {
+  if (p.id !== 'projects') return dist(flight!.pos, p.pos) / (p.radius * 1.6 + 50);
+  // this place is wherever its worlds are
+  let least = Infinity;
+  for (const h of stage!.hulls) if (h.place === p.id) least = Math.min(least, dist(flight!.pos, h.pos) / (h.radius * 1.6 + 50));
+  return least;
+};
+/** Opens and closes the panel as the visitor comes and goes. */
 const travel = (dt: number): void => {
   if (!flight || !stage) return;
   here = '';
   let nearest = 1;
   for (const p of PLACES) {
-    const near = dist(flight.pos, p.pos) / (p.radius * 1.6 + 50);
-    if (near < nearest) [nearest, here] = [near, p.id];
+    const n = near(p);
+    if (n < nearest) [nearest, here] = [n, p.id];
     weights[p.id] = 0;
   }
   if (here) weights[here] = 1 - smooth(0.72, 1, nearest);
@@ -354,21 +378,19 @@ const travel = (dt: number): void => {
   if (shut && dist(flight.pos, berth) > 12) shut = null;
   hints(dt);
 
-  // flying up to something and coming to rest in front of it opens it; looking round from there does not
+  // going up to something and coming to rest in front of it opens it; looking round from there does not
   steered ||= input.controls.ahead !== 0 || input.controls.side !== 0;
-  rested = steered && !docked && !going && !flight.busy && flight.speed < 0.05 && !input.dragging ? rested + dt : 0;
+  rested = steered && !docked && !going && !flight.busy && len(flight.vel) < (flight.afoot ? 0.6 : 5.5) && !input.dragging ? rested + dt : 0;
   if (rested > 0.4 && state === 'fly') {
     rotate(ahead, [0, 0, -1], flight.quat);
     for (const s of stage.stops) {
-      const d = sub(spot, s.look, flight.pos);
+      const d = sub(spot, s.mark, flight.pos);
       const l = Math.hypot(d[0], d[1], d[2]);
-      if (s === shut || l > s.far * 1.45 || dot(d, ahead) < 0.86 * l || !stage.clear(flight.pos, s.look, s.place)) continue;
+      if (s === shut || l > Math.max(s.far * 1.45, s.wide * 2) || dot(d, ahead) < 0.86 * l || !stage.clear(flight.pos, s.mark, s.place)) continue;
       dock(s);
       break;
     }
   }
-  const i = docked ? stage.stops.indexOf(docked) + 1 : 0;
-  stage.aim = going ? going.look : (stage.stops[i]?.look ?? null);
 };
 
 /** Keeps the worlds on the ring going, out of the visitor's way, and in their place when one of them is visited. */
@@ -383,8 +405,9 @@ const round = (dt: number): void => {
 
 /** Keeps the thing the visitor came for in the free part of the screen. */
 const centre = { x: 0, y: 0 };
+let free = page.free();
 const look = (dt: number): void => {
-  const free = page.free();
+  free = page.free();
   const [w, h] = [innerWidth, innerHeight];
   const k = calm.matches ? 1 : ease(dt, 0.16);
   const x = (free.x + free.w / 2) / w - 0.5;
@@ -403,20 +426,37 @@ const look = (dt: number): void => {
 
 const at: Vec3 = [0, 0, 0];
 let under: string | null = null;
+/** Edges of the names on the screen: left, top, right, bottom of each. */
+const taken = new Float32Array(64);
+let names = 0;
+/** Takes the room for a name whose lower middle is at x, y, unless something else is there. */
+const claim = (x: number, y: number, half: number): boolean => {
+  for (let i = 0; i < names * 4; i += 4) if (x - half < taken[i + 2] && x + half > taken[i] && y - 36 < taken[i + 3] && y + 6 > taken[i + 1]) return false;
+  const o = names++ * 4;
+  taken[o] = x - half;
+  taken[o + 1] = y - 36;
+  taken[o + 2] = x + half;
+  taken[o + 3] = y + 6;
+  return true;
+};
+/** Stops that go by their own names from everywhere, the nearest first. */
+const open: StopAt[] = [];
+const nearer = (a: StopAt, b: StopAt): number => dist(a.mark, cam.pos) - dist(b.mark, cam.pos);
 const label = (): void => {
   if (!stage) return;
   const { r } = stage;
   point();
-  const free = state === 'fly' && !docked && !going && stage.ready;
+  const all = state === 'fly' && !docked && !going && stage.ready;
   const [w, h] = [innerWidth, innerHeight];
   let named = false;
-  /** Hangs a name over a spot in the world. */
+  names = 0;
+  /** Hangs a name over a spot in the world, if there is room for it. */
   const hang = (id: string, p: Vec3, up: number, own: string, wanted: boolean): void => {
     let on = false;
     if (wanted) {
       const q = r.project(at, p);
       const top = q[1] - (up / dist(cam.pos, p) / Math.tan(cam.fov / 2)) * (h / 2) - 10;
-      on = q[2] > 0 && q[0] > 20 && q[0] < w - 20 && q[1] > 0 && top < h - 40 && stage!.clear(cam.pos, p, own);
+      on = q[2] > 0 && q[0] > 20 && q[0] < w - 20 && q[1] > 0 && top < h - 40 && stage!.clear(cam.pos, p, own) && claim(q[0], Math.max(96, top), page.half(id));
       if (on) {
         named = true;
         return page.tag(id, q[0], Math.max(96, top), true);
@@ -426,9 +466,12 @@ const label = (): void => {
     if (id === under && id !== docked?.id && input.pointer) page.tag(id, input.pointer.x, input.pointer.y - 16, true, true);
     else page.tag(id);
   };
-  for (const p of PLACES) hang(p.id, p.pos, p.top, p.id, free && here !== p.id);
-  for (const s of stage.stops) hang(s.id, s.look, s.far * 0.44, s.place, free && here === s.place);
-  if (free && !named) beacon();
+  if (!open.length) open.push(...stage.stops.filter((s) => placeOf(s.place).open));
+  open.sort(nearer);
+  for (const p of PLACES) if (!p.open) hang(p.id, p.pos, p.top, p.id, all && here !== p.id);
+  for (const s of open) hang(s.id, s.mark, s.wide * 1.22, s.place, all);
+  for (const s of stage.stops) if (!placeOf(s.place).open) hang(s.id, s.mark, s.wide * 1.22, s.place, all && here === s.place);
+  if (all && !named) beacon();
 };
 /** Nothing in view has a name: the nearest thing that has one is told at the edge of the screen on its side. */
 const beacon = (): void => {
@@ -442,14 +485,14 @@ const beacon = (): void => {
     [most, id] = [straight, name];
     copy(at, o);
   };
-  for (const p of PLACES) if (p.id !== here) see(p.id, p.pos);
-  for (const s of stage!.stops) if (s.place === here) see(s.id, s.look);
+  for (const p of PLACES) if (p.id !== here && !p.open) see(p.id, p.pos);
+  for (const s of stage!.stops) if (s.place === here || placeOf(s.place).open) see(s.id, s.mark);
   const [right, up, back] = unrotate(at, at, cam.quat);
   // what is behind the visitor is to one side, not above
   const down = -up * (back > 0 ? 0.2 : 1);
-  const [w, h] = [innerWidth / 2 - 14, page.free().h / 2 - 96];
+  const [w, h] = [innerWidth / 2 - 14, free.h / 2 - 96];
   const out = Math.min(w / (Math.abs(right) + 1e-6), h / (Math.abs(down) + 1e-6));
-  page.tag(id, innerWidth / 2 + right * out, page.free().h / 2 + 24 + down * out, true, false, Math.atan2(down, right));
+  page.tag(id, innerWidth / 2 + right * out, free.h / 2 + 24 + down * out, true, false, Math.atan2(down, right));
 };
 
 /** Unit direction from the eye through a point of the screen. */
@@ -457,10 +500,24 @@ const ray = (x: number, y: number): Vec3 => {
   const f = Math.tan(cam.fov / 2) / (innerHeight / 2);
   return norm(v3(), rotate(v3(), [(x - centre.x) * f, (centre.y - y) * f, -1], cam.quat));
 };
-/** What is under a point of the screen: a landmark of the place the visitor is at, a project, or a place from afar. */
+/** What is under a point of the screen: a landmark of the place the visitor is at, the station, a project, or a place from afar. */
 const pick = (x: number, y: number): string | null => {
   if (!stage?.ready || state !== 'fly') return null;
   const d = ray(x, y);
+  // where one can walk, what stands under the pointer is known exactly; open ground is there to be walked on
+  const met = flight?.meets(d, WALK);
+  const land = met?.land.id;
+  if (stage.john(cam.pos, d) < (met?.far ?? WALK)) return 'about-hello';
+  if (met?.thing) {
+    let least = 1.3;
+    let id: string | null = null;
+    for (const s of stage.stops) {
+      const share = dist(met.at, s.mark) / s.wide;
+      if (s.place === land && share < least) [least, id] = [share, s.id];
+    }
+    return id;
+  }
+  if (met) return null;
   let best = Infinity;
   let hit: { id: string; pos: Vec3; own: string } | null = null;
   const ball = (id: string, pos: Vec3, r: number, own: string): void => {
@@ -469,8 +526,9 @@ const pick = (x: number, y: number): string | null => {
     if (t < 0 || t - r > best) return;
     if (Math.hypot(o[0] - d[0] * t, o[1] - d[1] * t, o[2] - d[2] * t) < r) [best, hit] = [t - r, { id, pos, own }];
   };
-  for (const s of stage.stops) if (s.place === here || s.place === 'projects') ball(s.id, s.look, s.far * 0.36, s.place);
-  for (const p of PLACES) if (p.id !== here && p.id !== 'projects') ball(p.id, p.pos, p.radius, p.id);
+  // near misses count as well, but not half the sky of someone who stands right in front
+  for (const s of stage.stops) if (s.place === here || placeOf(s.place).open) ball(s.id, s.mark, Math.min(s.wide, 0.35 * dist(s.mark, cam.pos)), s.place);
+  for (const p of PLACES) if (p.id !== here && !p.open) ball(p.id, p.pos, p.radius, p.id);
   if (!hit) return null;
   const { id, pos, own } = hit as { id: string; pos: Vec3; own: string };
   return stage.clear(cam.pos, pos, own) ? id : null;
@@ -490,16 +548,21 @@ const point = (): void => {
 
 /* ---------- one hint at a time ---------- */
 
-const HINTS: { fine: string; touch: string | null; done: () => boolean; left: number }[] = [
+/** `foot` is for the ground, the others for the open. */
+const HINTS: { fine: string; touch: string; foot?: true; done: () => boolean; left: number }[] = [
   { fine: 'click something to go there', touch: 'tap something to go there', done: () => seen >= 0 || !!going, left: 30 },
   { fine: 'drag to look around', touch: 'drag to look around', done: () => input.looked > 0.3, left: 9 },
-  { fine: 'W A S D to fly', touch: 'pinch to fly', done: () => input.flown > 0.6, left: 9 },
+  { fine: 'W A S D to fly', touch: 'pinch to fly', done: () => input.moved > 0.6, left: 9 },
+  { fine: 'W A S D to walk', touch: 'tap the ground to walk', foot: true, done: () => flight!.steps > 6, left: 12 },
+  { fine: 'space to take off', touch: 'tap the sky to take off', foot: true, done: () => input.lifted > 0.5, left: 9 },
 ];
 /** Tells what else can be done, until it has been done or read. */
 const hints = (dt: number): void => {
-  const h = HINTS.find((x) => x.left > 0 && !x.done());
-  const now = h && state === 'fly' && !reading && !docked && !going;
-  if (now) h.left -= dt;
+  const h = HINTS.find((x) => x.left > 0 && !x.done() && !!x.foot === flight!.afoot);
+  // on the ground there is something to do beside an open panel, if that leaves room to say so
+  const beside = (): boolean => flight!.afoot && free.w > innerWidth / 2 + 100 && free.h === innerHeight;
+  const now = h && state === 'fly' && !reading && !going && (!docked || beside());
+  if (now) h.left -= docked ? dt / 2 : dt;
   page.hint(now ? (coarse.matches ? h.touch : h.fine) : null);
 };
 
@@ -542,7 +605,7 @@ window.addEventListener('resize', () => {
 /** Puts the worlds where they suit the screen, and the visitor where they arrive. */
 const chart = (): void => {
   stage!.arrange(tall);
-  flight = createFlight(stage!.hulls, { shy: stage!.ring, tuning: { margin: TUNING.margin + home[2] } });
+  flight = createFlight(stage!.hulls, { shy: stage!.ring, lands: stage!.lands, tuning: { margin: TUNING.margin + home[2] } });
   // a trip planned for nothing, so that the first real one finds the code compiled
   flight.goTo(stage!.stops[0]);
   flight.place(home, [0, 0, -1]);
@@ -587,7 +650,7 @@ const boot = async (): Promise<void> => {
   chart();
 };
 
-if (import.meta.env.DEV) Object.assign(window, { site: { cam, way, input, page, visit, pick, get stage() { return stage; }, get flight() { return flight; }, get state() { return state; }, get docked() { return docked?.id; }, get here() { return here; }, get under() { return under; } } });
+if (import.meta.env.DEV) Object.assign(window, { site: { cam, way, input, page, visit, pick, ray, frame, get stage() { return stage; }, get flight() { return flight; }, get state() { return state; }, get docked() { return docked?.id; }, get here() { return here; }, get under() { return under; } } });
 
 const first = parse();
 if (first.read) {

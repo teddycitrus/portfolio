@@ -4,7 +4,7 @@ import { A, B, C, D, E, F, G } from './harmony.ts';
 import type { Held, Struck } from './instruments.ts';
 
 export type Region = 'space' | 'about' | 'experience' | 'projects' | 'awards' | 'contact';
-export type Sfx = 'launch' | 'arrive' | 'travel' | 'dock' | 'undock' | 'hover' | 'select';
+export type Sfx = 'launch' | 'arrive' | 'travel' | 'dock' | 'undock' | 'hover' | 'select' | 'jet' | 'land';
 
 /** Where the music is. */
 export interface Moment {
@@ -167,8 +167,8 @@ export const PLACES: readonly Place[] = [
   },
 ];
 
-/** Player, steps up the scale from D4, delay in seconds, level, side. */
-type Cue = readonly [player: Struck | 'cellos' | 'violins', steps: number, delay: number, level: number, side?: number];
+/** Player, steps up the scale from D4, delay in seconds, level, side; for a held voice how long it is held, in seconds. */
+type Cue = readonly [player: Struck | Held, steps: number, delay: number, level: number, side?: number, long?: number];
 
 /** The five notes no chord of the score argues with. */
 export const FIVE = [D, E, F, A, B];
@@ -208,6 +208,9 @@ export const EFFECTS: Readonly<Record<Sfx, readonly Cue[]>> = {
     ['tine', -2, 0.18, 0.045, 0.15],
     ['violins', 3, 0.18, 0.03],
   ],
+  // the jets: a breath over the top of a bottle
+  jet: [['glass', -3, 0, 0.04, 0, 0.16]],
+  land: [['tine', -5, 0, 0.05]],
   hover: [['ping', 8, 0, 0.015]],
   select: [
     ['tine', 3, 0, 0.05, -0.1],

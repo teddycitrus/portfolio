@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { OUT, open } from './page.mjs';
 
 const PLACES = ['about', 'experience', 'projects', 'awards', 'contact'];
-const EFFECTS = ['launch', 'arrive', 'travel', 'dock', 'undock', 'hover', 'select'];
+const EFFECTS = ['launch', 'arrive', 'travel', 'dock', 'undock', 'hover', 'select', 'jet', 'land'];
 
 /** Weights as key frames: [second, place, weight ...]. Whatever is left belongs to open space. */
 const SCENARIOS = {
@@ -15,9 +15,11 @@ const SCENARIOS = {
   about_projects: { seconds: 60, keys: [[0, 'about', 1], [24, 'about', 1], [34, 'projects', 1]] },
   awards_experience: { seconds: 60, keys: [[0, 'awards', 1], [24, 'awards', 1], [34, 'experience', 1]] },
   ...Object.fromEntries(EFFECTS.map((name) => [`sfx_${name}`, { seconds: 9, mute: true, keys: [[0]], sfx: [[1, name]] }])),
-  sfx_all: { seconds: 50, keys: [[0]], speed: 0.5, sfx: EFFECTS.map((name, i) => [10 + i * 5, name]) },
+  sfx_all: { seconds: 60, keys: [[0]], speed: 0.5, sfx: EFFECTS.map((name, i) => [10 + i * 5, name]) },
   busiest: { seconds: 60, keys: [[0, 'about', 0.5, 'experience', 0.5]], speed: 1, sfx: [[10, 'launch'], [30, 'dock'], [40, 'arrive']] },
   engine: { seconds: 40, keys: [[0]], speeds: [[0, 0], [10, 0], [18, 1], [30, 1], [36, 0]] },
+  // a restless hand on the controls
+  jets: { seconds: 60, keys: [[0]], speed: 0.3, sfx: Array.from({ length: 30 }, (_, i) => [15 + i * 0.7, 'jet']) },
   journey: {
     seconds: 420,
     keys: [[0], [30], [36, 'about', 1], [80, 'about', 1], [86], [100], [106, 'experience', 1], [150, 'experience', 1], [156], [170], [176, 'projects', 1], [220, 'projects', 1], [226], [240], [246, 'awards', 1], [290, 'awards', 1], [296], [310], [316, 'contact', 1], [360, 'contact', 1], [366]],

@@ -73,7 +73,7 @@ export const arch = (): Mesh => {
   });
   return m.ink({ angle: 34, colors: true, w: 0.7, min: 1.8, taper: 1.2, round: 1, tol: 0.03 });
 };
-/** What the boat bumps into, since the way through is open. */
+/** What a visitor bumps into, since the way through is open. */
 export const ARCH_BALLS: readonly Ball[] = [...SPAN.slice(1, -1).map(([x, y, r]): Ball => ({ pos: [x, y, 0], radius: r * 1.05 })), { pos: [-2, 14.6, 0], radius: 2.6 }];
 
 /* ---------- hoodoos ---------- */

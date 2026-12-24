@@ -58,15 +58,29 @@ float haze(float dist) {
 }
 `;
 
-/** Where a packed point is in its part's own axes, bent when the part is cloth or a tail. */
+/** Where a packed point is in its part's own axes, bent when the part is cloth or a tail, or belongs to a figure. */
 const POINT = /* glsl */ `
 uniform mat4 uModel;
 uniform vec4 uCorner;     // where the packed numbers count from, and how far they reach
 uniform vec3 uWave;       // strength, waves per unit, where in the round
-vec4 point(vec3 packed_) {
+uniform float uBound;     // 1 for a figure, whose points follow its bones
+uniform vec4 uBone[96];   // three rows for each bone
+/** What a point follows. Its number holds a bone, and how many sevenths of it go with the bone before that one. */
+mat3x4 follow(float number) {
+  if (uBound < 0.5) return mat3x4(1.0);
+  int n = int(number + 0.5);
+  int b = (n & 31) * 3;
+  mat3x4 m = mat3x4(uBone[b], uBone[b + 1], uBone[b + 2]);
+  int part = n >> 5;
+  if (part == 0) return m;
+  float k = float(part) / 7.0;
+  b = max(b, 3);
+  return m * (1.0 - k) + mat3x4(uBone[b - 3], uBone[b - 2], uBone[b - 1]) * k;
+}
+vec4 point(vec3 packed_, mat3x4 bone) {
   vec3 p = uCorner.xyz + packed_ * uCorner.w;
   p.z += uWave.x * p.x * sin(p.x * uWave.y - uWave.z);
-  return uModel * vec4(p, 1.0);
+  return uModel * vec4(vec4(p, 1.0) * bone, 1.0);
 }
 `;
 
@@ -79,6 +93,7 @@ layout(location = 3) in vec4 aCol;
 uniform mat4 uVP;
 uniform mat4 uWide;       // into the shadow square of the whole body
 uniform mat4 uClose;      // into the finer one of the landmark nearest the viewer
+uniform mat4 uLive;       // into the one of the figure, which is drawn anew for every picture
 uniform vec3 uEye;
 uniform vec3 uView;       // 2/width, 2/height, width of the pen in px
 uniform float uInk;
@@ -87,17 +102,20 @@ out vec4 vNor;            // normal, 1 = take the slope from the screen instead
 out vec4 vCol;            // colour, glow
 out vec3 vWide;
 out vec3 vClose;
+out vec3 vLive;
 ${POINT}
 
 void main() {
-  vec4 w = point(aPos.xyz);
+  mat3x4 bone = follow(aPos.w * 65535.0);
+  vec4 w = point(aPos.xyz, bone);
   vPos = w.xyz - uEye;
-  vNor = vec4(mat3(uModel) * aNor.xyz, aNor.w);
+  vNor = vec4(mat3(uModel) * (vec4(aNor.xyz, 0.0) * bone), aNor.w);
   vCol = aCol;
-  vec3 hull = mat3(uModel) * aHull.xyz;
+  vec3 hull = mat3(uModel) * (vec4(aHull.xyz, 0.0) * bone);
   vec4 lifted = vec4(w.xyz + hull * 0.05, 1.0);
   vWide = (uWide * lifted).xyz;
   vClose = (uClose * lifted).xyz;
+  vLive = (uLive * vec4(w.xyz + hull * 0.012, 1.0)).xyz;
   gl_Position = uVP * w;
   if (uInk > 0.5) {
     vNor = vec4(hull, 0.0);
@@ -117,11 +135,14 @@ in vec4 vNor;
 in vec4 vCol;
 in vec3 vWide;
 in vec3 vClose;
+in vec3 vLive;
 uniform vec3 uSun;        // toward the sun from this body
 uniform float uInk;
 uniform sampler2DShadow uShadow;
+uniform sampler2DShadow uLiveShadow;
 uniform vec4 uWideTile;   // place in the shadow sheet: offset, size (0 = none)
 uniform vec4 uCloseTile;
+uniform vec4 uLiveTile;
 uniform vec4 uRim;        // colour the body's air lends its edge, strength
 out vec4 oCol;
 ${SKY}
@@ -130,21 +151,10 @@ ${HAZE}
 
 bool within(vec3 s, vec4 tile) { return tile.z > 0.0 && min(min(s.x, s.y), min(1.0 - s.x, 1.0 - s.y)) > 0.01 && s.z < 1.0; }
 
-/** How much sun gets here, and how blurred that answer is. */
-vec2 sunlit() {
-  // how much of the square one pixel covers: a lot, where the ground is seen nearly edge on
-  vec2 span = fwidth(vClose.xy);
-  vec2 wideSpan = fwidth(vWide.xy);
-  vec3 s = vClose;
-  vec4 tile = uCloseTile;
-  if (!within(s, tile)) {
-    s = vWide;
-    span = wideSpan;
-    tile = uWideTile;
-    if (!within(s, tile)) return vec2(1.0, 0.0);
-  }
+/** How much sun a square of a sheet lets through, and how blurred that answer is. One pixel covers as much of it as span says. */
+vec2 through(sampler2DShadow sheet, vec3 s, vec4 tile, vec2 span) {
   // nine taps weighted to a 5x5 tent: wide enough that its middle value draws a smooth contour, then sharpened again
-  vec2 size = vec2(textureSize(uShadow, 0));
+  vec2 size = vec2(textureSize(sheet, 0));
   vec2 uv = (tile.xy + s.xy * tile.zw) * size;
   vec2 b = floor(uv + 0.5);
   vec2 f = uv + 0.5 - b;
@@ -155,10 +165,25 @@ vec2 sunlit() {
   vec2 k = clamp(span * tile.zw * size * 0.45, 1.0, 6.0);
   vec3 x = (uv.x + k.x * (b.x - uv.x + vec3((3.0 - 2.0 * f.x) / wx.x - 2.0, (3.0 + f.x) / 7.0, f.x / wx.z + 2.0))) / size.x;
   vec3 y = (uv.y + k.y * (b.y - uv.y + vec3((3.0 - 2.0 * f.y) / wy.x - 2.0, (3.0 + f.y) / 7.0, f.y / wy.z + 2.0))) / size.y;
-  float v = wy.x * (wx.x * texture(uShadow, vec3(x.x, y.x, s.z)) + wx.y * texture(uShadow, vec3(x.y, y.x, s.z)) + wx.z * texture(uShadow, vec3(x.z, y.x, s.z)))
-          + wy.y * (wx.x * texture(uShadow, vec3(x.x, y.y, s.z)) + wx.y * texture(uShadow, vec3(x.y, y.y, s.z)) + wx.z * texture(uShadow, vec3(x.z, y.y, s.z)))
-          + wy.z * (wx.x * texture(uShadow, vec3(x.x, y.z, s.z)) + wx.y * texture(uShadow, vec3(x.y, y.z, s.z)) + wx.z * texture(uShadow, vec3(x.z, y.z, s.z)));
+  float v = wy.x * (wx.x * texture(sheet, vec3(x.x, y.x, s.z)) + wx.y * texture(sheet, vec3(x.y, y.x, s.z)) + wx.z * texture(sheet, vec3(x.z, y.x, s.z)))
+          + wy.y * (wx.x * texture(sheet, vec3(x.x, y.y, s.z)) + wx.y * texture(sheet, vec3(x.y, y.y, s.z)) + wx.z * texture(sheet, vec3(x.z, y.y, s.z)))
+          + wy.z * (wx.x * texture(sheet, vec3(x.x, y.z, s.z)) + wx.y * texture(sheet, vec3(x.y, y.z, s.z)) + wx.z * texture(sheet, vec3(x.z, y.z, s.z)));
   return vec2(v / 144.0, max(k.x, k.y) - 1.0);
+}
+/** How much sun gets here, and how blurred that answer is. */
+vec2 sunlit() {
+  // a pixel covers a lot, where the ground is seen nearly edge on
+  vec2 close = fwidth(vClose.xy);
+  vec2 wide = fwidth(vWide.xy);
+  vec2 live = fwidth(vLive.xy);
+  vec2 sun = vec2(1.0, 0.0);
+  if (within(vClose, uCloseTile)) sun = through(uShadow, vClose, uCloseTile, close);
+  else if (within(vWide, uWideTile)) sun = through(uShadow, vWide, uWideTile, wide);
+  if (within(vLive, uLiveTile)) {
+    vec2 own = through(uLiveShadow, vLive, uLiveTile, live);
+    if (own.x < sun.x) sun = own;
+  }
+  return sun;
 }
 
 float light(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -207,7 +232,7 @@ export const DEPTH_V = /* glsl */ `
 layout(location = 0) in vec4 aPos;
 uniform mat4 uVP;
 ${POINT}
-void main() { gl_Position = uVP * point(aPos.xyz); }
+void main() { gl_Position = uVP * point(aPos.xyz, follow(aPos.w * 65535.0)); }
 `;
 export const DEPTH_F = /* glsl */ `
 out vec4 oCol;
@@ -230,8 +255,9 @@ ${POINT}
 
 void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);   // along, across
-  vec3 a = point(aA.xyz).xyz;
-  vec3 b = point(aB.xyz).xyz;
+  vec2 wide = floor(vec2(aA.w, aB.w) * 65535.0 / 256.0 + 0.001);   // the rest of it says what the end follows
+  vec3 a = point(aA.xyz, follow(aA.w * 65535.0 - wide.x * 256.0)).xyz;
+  vec3 b = point(aB.xyz, follow(aB.w * 65535.0 - wide.y * 256.0)).xyz;
   // a hair toward the eye, so the line lies on the surface rather than in it
   a = mix(a, uEye, 0.0022);
   b = mix(b, uEye, 0.0022);
@@ -248,7 +274,7 @@ void main() {
   float l = length(dir);
   dir = l > 1e-5 ? dir / l : vec2(1.0, 0.0);
   float d = distance(mix(a, b, q.x), uEye);
-  float w = mix(aA.w, aB.w, q.x) * 2.0 * uView.z;
+  float w = mix(wide.x, wide.y, q.x) / 127.5 * uView.z;
   // thinner than a pixel: keep it a pixel wide and fade it instead
   vFade = min(w, 1.0) * mix(1.0, 0.45, smoothstep(0.1 * uFar, 0.6 * uFar, d)) * smoothstep(uFar, 0.6 * uFar, d);
   vHalf = max(w, 1.0) * 0.5;
@@ -267,6 +293,7 @@ in float vHalf;
 in float vFade;
 in vec3 vPos;
 uniform vec3 uEye;
+uniform vec3 uPen;
 out vec4 oCol;
 ${SKY}
 ${HAZE}
@@ -275,7 +302,7 @@ void main() {
   vec3 d = vPos - uEye;
   float dist = length(d);
   float h = haze(dist);
-  oCol = vec4(h > 0.002 ? mix(INK, sky(d / max(dist, 1e-4)), h) : INK, a * 0.94);
+  oCol = vec4(h > 0.002 ? mix(uPen, sky(d / max(dist, 1e-4)), h) : uPen, a * 0.94);
 }
 `;
 

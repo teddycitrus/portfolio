@@ -110,7 +110,7 @@ export const model = (): Model => {
   return { parts, reach: 60, solid: 0, shadow: 0, close: [], stops };
 };
 
-/** Open space for the boat, from the hollow out through the mouth. Every stop lies in it, and each ball overlaps the next. */
+/** Open space to fly in, from the hollow out through the mouth. Every stop lies in it, and each ball overlaps the next. */
 export const clear: Ball[] = ([
   [[0.5, -3, 17], 9],
   [[0.3, -9, 27.5], 13],
