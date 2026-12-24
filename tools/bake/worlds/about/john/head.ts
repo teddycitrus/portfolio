@@ -16,8 +16,9 @@ const placed = (m: Mesh): Mesh => m.warp((p) => [p[0] / 1000, 1.705 + p[1] / 100
 const throat = (p: Vec3): number => (p[1] < 1.54 ? skin('neck', 1 - step(1.47, 1.54, p[1])) : skin('head', 1 - step(1.545, 1.635, p[1])));
 
 export const head = (): Mesh => {
-  const v = visage();
-  const all = placed(v.skin.add(ear(1), ear(-1), glasses(), hair())).bind(() => skin('head'));
+  const { locks, loose } = hair();
+  const v = visage(locks);
+  const all = placed(v.skin.add(ear(1), ear(-1), glasses(), locks, loose)).bind(() => skin('head'));
   all.add(placed(v.neck).bind(throat));
   all.add(placed(v.balls[0]).bind(() => skin('eyeL')), placed(v.balls[1]).bind(() => skin('eyeR')));
   return all.add(placed(v.lids).bind(() => skin('lids')));

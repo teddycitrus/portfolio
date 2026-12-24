@@ -1,12 +1,13 @@
 // The face as a mesh: fine where the form turns, coarse where hair lies over it, with painted brows and lips, eyes set in
 // their sockets and the few lines a pen would draw.
 import { type Vec3, DEG, dist, norm, sub } from '../../../../../src/math.ts';
+import { Bvh } from '../../../bvh.ts';
 import { type Color, Mesh, blend } from '../../../mesh.ts';
 import { C } from '../../../palette.ts';
 import { type Vec2, lathe, loft } from '../../../shapes.ts';
 import { tidied, trim } from './head-cut.ts';
-import { nape, scalp } from './head-hair.ts';
-import { BALL, BROW_IN, CORNER, EYE, INNER, NECK, OUTER, beard, brow, browTop, curve, face, lidLow, lidTop, lower, meet, opening, step, upper } from './head-field.ts';
+import { scalp } from './head-hair.ts';
+import { BALL, CORNER, EYE, INNER, NECK, OUTER, beard, brow, curve, face, lidLow, lidTop, lower, meet, opening, step, upper } from './head-field.ts';
 
 /** Everything is seen from here: no part of the surface hides another from this point. */
 const HEART: Vec3 = [0, -15, 5];
@@ -61,22 +62,17 @@ const seed = (n: number): Mesh => {
 /** How long an edge may be here, and how far the surface may turn along it. */
 const grain = (x: number, y: number, z: number): [number, number] => {
   const ax = Math.abs(x);
-  // the line of the part
-  if (ax < 7 && y > 60 && z > -46) return [5, 0.7];
   if (scalp(x, y, z) < -9 || z < -30) return [40, 1];
   if (z < 24) return [28, 0.75];
-  if (z > 34 && ax < 62 && Math.abs(brow(ax, y)) < 2.5) return [ax < 17 || ax > 48 ? 4 : 8, 0.7];
   if (z > 70) {
-    if (ax < 14 && y > -47 && y < -34 && z > 99) return [2.7, 0.4];
     if (ax < 60 && Math.abs(opening(ax, y)) < 3) return [4, 0.65];
-    if (ax < 29 && y > -75 && y < -52) return [ax > 16 && y > -70 ? 4 : 5.2, 0.62];
-    if (ax < 21 && y > -47 && y < -23) return [4, 0.44];
-    if (ax > 14 && ax < 57 && y > -28 && y < 6) return [6, 0.48];
+    if (ax < 60 && Math.abs(brow(ax, y)) < 2.5) return [ax < 17 ? 4 : 9, 0.8];
+    if (ax < 29 && y > -80 && y < -61) return [ax > 16 && y > -75 ? 4 : 5.4, 0.66];
+    if (ax < 20 && y > -54 && y < -30) return [4.8, 0.5];
+    if (ax > 36 && ax < 58 && y > -30 && y < 6) return [6, 0.5];
     if (ax < 17 && y < 0) return [7.5, 0.45];
   }
-  if (y < -84 && z > 78) return [8, 0.5];
-  if (y < -84) return [16, 0.9];
-  if (z > 46 && y > 18 && y < 78) return [7, 0.6];
+  if (y < -88 && z < 84) return [18, 1];
   if (y > 24 && z > 66) return [15, 0.6];
   return [12, 0.55];
 };
@@ -186,8 +182,6 @@ const neck = (): Mesh => {
   // what the jaw keeps the light from
   const under = curve([[0, -141], [25, -138], [55, -126], [85, -106], [112, -84], [130, -40]]);
   trim(m, (p) => under(Math.min(130, Math.abs(Math.atan2(p[0] / NECK(p[1]).wide, (p[2] - NECK(p[1]).mid) / NECK(p[1]).deep) / DEG))) - p[1], { inside: C.skinDeep, held: new Set() });
-  trim(m, (p) => nape(...p) - 5, { inside: FADE, held: new Set() });
-  trim(m, (p) => nape(...p), { inside: C.hair, held: new Set() });
   for (const s of [-1, 1]) {
     const cord = Array.from({ length: 8 }, (_, i) => throat(s * (11 + 78 * step(-226, -112, -150 - i * 8)), -150 - i * 8, 0.2));
     cord.slice(1).forEach((b, i) => m.s.push({ a: cord[i], b, wa: 0.45 * Math.sin((Math.PI * i) / 7) + 0.05, wb: 0.45 * Math.sin((Math.PI * (i + 1)) / 7) + 0.05 }));
@@ -198,35 +192,29 @@ const neck = (): Mesh => {
 /* ---------- putting it together ---------- */
 
 const near = (p: Vec3): boolean => p[2] > 60;
-const NOSTRIL = 0x55302c;
-const STUBBLE = blend(blend(C.skin, C.skinDeep, 0.36), C.hair, 0.04);
-/** The darker skin round the eyes, and hair cut so short that the skin shows. */
-const TIRED = blend(C.skin, C.skinDeep, 0.6);
-const FADE = blend(C.skin, C.hair, 0.55);
-/** Lower edge of the shade the fringe throws on the forehead, wherever the sun is. */
-const FRINGE = curve([[-62, 27.5], [-47, 29.5], [-38, 36], [-28, 50], [-18, 61], [-8, 67], [0, 70], [8, 67], [17, 61], [27, 50], [37, 36], [46, 29.5], [62, 27.5]]);
+const NOSTRIL = 0x5b332f;
+const STUBBLE = blend(C.skin, C.hair, 0.085);
+/** Paints what other parts keep the light from, for a light from above and in front, so it holds wherever the sun is. */
+const shade = (m: Mesh, over: Bvh, where: (p: Vec3) => boolean, held: Set<number>): void => {
+  const lights = [-0.35, 0.35].map((x) => norm([0, 0, 0] as Vec3, [x, 0.75, 0.62]));
+  trim(m, (p) => (where(p) && lights.some((d) => over.ray([p[0] + d[0] * 0.5, p[1] + d[1] * 0.5, p[2] + d[2] * 0.5], d, 60) > 0) ? -1 : 1), { inside: C.skinDeep, held, place: onSkin });
+};
 /** Face and skull without hair and ears, in millimetres from the middle between the eyes. */
-export const visage = (): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh]; lids: Mesh } => {
+export const visage = (hair: Mesh): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh]; lids: Mesh } => {
   const m = skull();
   const held = new Set<number>();
   const paint = (field: (ax: number, y: number, z: number) => number, color: Color, where: (p: Vec3) => boolean = near): void => {
     trim(m, (p) => field(Math.abs(p[0]), p[1], p[2]), { inside: color, where, held, place: onSkin });
   };
-  trim(m, (p) => FRINGE(p[0]) + 0.9 * Math.sin(p[0] * 0.42) - p[1], { inside: C.skinDeep, where: (p) => p[2] > 40 && p[1] > 12, held, place: onSkin });
-  trim(m, (p) => scalp(...p) - 5, { inside: FADE, where: (p) => p[2] < 34, held, place: onSkin });
+  shade(m, new Bvh(hair), (p) => p[2] > 50 && p[1] > 24, held);
   trim(m, (p) => scalp(...p), { inside: C.hair, held, place: onSkin });
-  paint((ax, y) => {
-    const t = Math.max(0, Math.min(1, (ax - INNER) / (OUTER - INNER)));
-    const round = Math.sin(Math.PI * (0.12 + 0.8 * t));
-    return Math.max(y - lidTop(ax) - 4.6 * round, lidLow(ax) - 5.6 * round * (1.15 - 0.4 * t) - y, INNER - 1.4 - ax, ax - OUTER - 2.4);
-  }, TIRED);
-  paint(brow, C.brow, (p) => p[2] > 34);
-  paint(beard, STUBBLE);
+  paint(brow, C.brow);
   // each lip by itself, so that the edges run along the crease between them
-  paint((ax, y) => Math.max(y - upper(ax), meet(ax) - y, ax - CORNER), C.lipsDeep);
+  paint((ax, y) => Math.max(y - upper(ax), meet(ax) - y, ax - CORNER), C.lips);
   paint((ax, y) => Math.max(y - meet(ax), lower(ax) - y, ax - CORNER), C.lips);
-  // nostrils, under the wings, open enough to be seen from in front
-  paint((ax, y, z) => Math.max((Math.hypot((ax - 7.6 + (z - 108) * 0.32) / 3.2, (z - 108.5) / 4.6) - 1) * 3, -43.3 - y, y + 37), NOSTRIL, (p) => p[1] < -34 && p[1] > -47 && p[2] > 98 && p[2] < 117 && Math.abs(p[0]) < 16);
+  paint(beard, STUBBLE);
+  // nostrils, under the wings
+  paint((ax, _, z) => Math.hypot((ax - 6.6 + (z - 109) * 0.28) / 2.5, (z - 110) / 4.6) - 1, NOSTRIL, (p) => p[1] < -44 && p[1] > -53 && p[2] > 104 && p[2] < 117 && Math.abs(p[0]) < 13);
   trim(m, (p) => opening(Math.abs(p[0]), p[1]), { drop: true, where: near, held, place: onSkin });
   tidied(m);
   rims(m);
@@ -234,32 +222,15 @@ export const visage = (): { skin: Mesh; neck: Mesh; balls: [Mesh, Mesh]; lids: M
 
   // where the lips meet, with the start of a smile
   pen(m, span(26, -CORNER - 1.6, CORNER + 1.6, (x) => (Math.abs(x) > CORNER ? meet(CORNER) + (Math.abs(x) - CORNER) * 0.7 : meet(Math.abs(x)))), (t) => 0.2 + 0.7 * Math.sin(Math.PI * t) ** 0.6);
-  pen(m, span(8, -11, 11, (x) => -78.4 + x * x * 0.016), swell(0.4));
+  pen(m, span(6, -9, 9, (x) => -87 + x * x * 0.014), swell(0.35));
   for (const s of [1, -1]) {
-    pen(m, span(18, INNER + 0.4, OUTER + 2.6, (x) => (x > OUTER ? lidTop(OUTER) + (x - OUTER) * 0.1 : lidTop(x))), (t) => 0.25 + 0.65 * step(0, 0.45, t) - 0.75 * step(0.82, 1, t), s);
+    pen(m, span(18, INNER + 0.4, OUTER + 2.6, (x) => (x > OUTER ? lidTop(OUTER) + (x - OUTER) * 0.1 : lidTop(x))), (t) => 0.2 + 0.4 * step(0, 0.35, t) - 0.45 * step(0.85, 1, t), s);
     pen(m, span(12, 20, 46.5, (x) => lidTop(x) + 3.4 - 1.6 * step(36, 47, x) - 1.2 * step(26, 19, x)), swell(0.32, 0.6), s);
     pen(m, span(8, 30, OUTER, (x) => lidLow(x)), swell(0.25, 0.7), s);
-    // the trough under the eye
-    pen(m, span(8, 19.5, 35, (x) => -9.4 - 3.4 * Math.sin(((x - 19.5) / 15.5) * Math.PI * 0.62)), swell(0.26, 0.35), s);
-    // the smile sits in the left corner
-    if (s > 0) pen(m, [[27.2, -54.4], [28.9, -56.6], [29.4, -59.2], [28.7, -61.8]], swell(0.5), s);
-    // round the wing of the nose, and the shadowed edge of the nostril
-    pen(m, [[13, -26.4], [15.4, -28.2], [16.9, -31], [17.3, -34.4], [16.4, -37.8], [14.2, -40]], swell(0.45, 0.6), s);
-    pen(m, [[5, -41], [7.2, -39.7], [9.8, -39.1], [12.2, -39.5], [14, -40.4]], swell(0.75, 0.55), s);
-    // the edges of the groove over the lip
-    pen(m, [[3.4, -44.8], [3.9, -48], [4.8, -51.6]], swell(0.16), s);
-    // single hairs along the top of the brow, upright at its inner end, then lying down
-    for (let i = 0; i < 7; i += 1) {
-      const x = BROW_IN + 1.2 + i * 3.4;
-      const lie = Math.min(1, 0.25 + i / 4);
-      const y = browTop(x);
-      pen(m, [[x - 1.2 * lie, y - 1.8], [x + 0.4 + 1.8 * lie, y + 0.2 - 0.2 * lie], [x + 0.6 + 4.2 * lie, browTop(x + 0.6 + 4.2 * lie) + 1.5 - 0.9 * lie]], (t) => 0.8 * (1 - t) + 0.06, s);
-    }
+    // the corner of a smile
+    pen(m, [[27.4, -61.6], [28.7, -63.6], [29.1, -66], [28.4, -68.6]], swell(0.4), s);
+    // round the wing of the nose
+    pen(m, [[14.2, -35.6], [16.6, -37.6], [18.2, -40.6], [18.6, -44], [17.4, -47.4], [15, -49.2]], swell(0.45, 0.6), s);
   }
-  // the left corner of the mouth is up, the right one level
-  m.warp((p) => {
-    const k = p[2] < 50 ? 0 : step(7, 24, p[0]) * step(44, 28, p[0]) * Math.exp(-(((p[1] + 60) / 11) ** 2));
-    return [p[0] + 0.8 * k, p[1] + 2.3 * k, p[2] - 0.6 * k];
-  });
   return { skin: m, neck: neck(), balls: [eyeball(1), eyeball(-1)], lids: lid(1).add(lid(-1)) };
 };

@@ -1,24 +1,23 @@
-// Thick black wavy hair with a middle part. From the bare line of the part broad locks lie down to both sides like curtains,
-// each over the next one behind it, and leave the forehead open between them. It stays close to the head on top and at the
-// sides: the ears are free, in front of them it ends in short sideburns, and behind them it is cut down to the nape.
+// Thick black wavy hair parted in the middle. Broad locks leave the part, rise, and fall to both sides, each lying over the
+// next one behind it; under them shorter ones stay close to the head and taper over the ears and down to the nape.
 import { type Vec3, dot, mad, norm, sub } from '../../../../../src/math.ts';
 import { Mesh } from '../../../mesh.ts';
 import { C } from '../../../palette.ts';
-import { NECK, bare, curve, step } from './head-field.ts';
+import { bare, curve } from './head-field.ts';
 
 type Path = readonly Vec3[];
 const v = (): Vec3 => [0, 0, 0];
 /** How the hair runs on the left side, root to tip, from the front of the part (0) to the middle of the back (8). */
 const FLOW: readonly Path[] = [
-  [[2, 80, 78], [7, 91, 92], [18, 91, 103], [32, 77, 107], [44, 57, 104], [52, 38, 97], [57.5, 21, 88]],
-  [[2.5, 95, 66], [11, 105, 83], [29, 101, 95], [48, 82, 96], [59, 58, 90], [63.5, 36, 81], [66, 18, 70]],
-  [[3, 108, 54], [15, 115, 67], [39, 109, 75], [59, 88, 75], [68, 62, 67], [70, 38, 58], [69.5, 18, 48]],
-  [[3, 117, 38], [17, 122, 47], [44, 115, 52], [64, 93, 49], [72, 66, 41], [72.5, 40, 32], [70, 15, 24]],
-  [[3, 123, 20], [18, 126, 24], [46, 118, 24], [66.5, 96, 17], [73.5, 66, 7], [73, 38, -2], [69, 11, -10]],
-  [[3, 124, -4], [18, 127, -6], [46, 118, -12], [66, 93, -22], [72, 62, -33], [70, 30, -41], [62, 0, -47]],
-  [[3, 121, -26], [17, 123, -34], [43, 113, -45], [61, 86, -58], [65, 52, -69], [58, 18, -73], [48, -14, -71]],
-  [[2.5, 112, -48], [11, 114, -64], [27, 101, -82], [39, 72, -96], [41, 38, -101], [35, 3, -93], [26, -32, -79]],
-  [[0, 100, -58], [3, 107, -77], [7, 88, -97], [10, 57, -108], [9, 22, -107], [6, -14, -95], [3, -43, -81]],
+  [[-2, 78, 74], [5, 86, 91], [19, 87, 104], [36, 71, 108], [47, 48, 103], [49.5, 27, 96], [58, 11, 87]],
+  [[-4, 97, 66], [11, 108, 88], [32, 108, 101], [49, 85, 99], [57.5, 55, 89], [59, 30, 80], [63, 8, 69]],
+  [[-6, 112, 58], [15, 129, 75], [37, 122, 84], [58, 92, 77], [67, 58, 64], [66, 28, 53], [66, 3, 41]],
+  [[-7, 121, 42], [15.5, 139, 54], [40, 130, 57], [62.5, 96, 48], [71.5, 60, 34], [69, 26, 21], [66, 0, 9]],
+  [[-7, 127, 20], [16, 144, 26], [42, 134, 26], [66, 99, 14], [73, 60, -1], [69, 23, -14], [62, -8, -22]],
+  [[-7, 129, -4], [16, 145, -5], [42, 134, -11], [65, 98, -25], [71, 58, -40], [66, 17, -49], [56, -20, -53]],
+  [[-7, 126, -26], [15.5, 141, -34], [39, 128, -47], [58, 94, -62], [61, 53, -74], [54, 9, -76], [43, -36, -69]],
+  [[-5, 119, -46], [10, 128, -65], [26, 112, -86], [39, 77, -102], [40, 34, -105], [33, -11, -90], [25, -56, -75]],
+  [[0, 111, -54], [3, 121, -78], [8, 99, -102], [11, 61, -115], [10, 16, -109], [7, -24, -90], [3, -64, -76]],
 ];
 /** A point on a smooth line through others. */
 const along = (p: Path, t: number): Vec3 => {
@@ -103,10 +102,8 @@ const lock = ({ from, to, tip, long = 1, thick = 13, lift = 0, sway = 0.18, puff
         continue;
       }
       const on = shine && i === 1 && j > shine[0] && j <= shine[1];
-      // the front of the crest is a shade lighter, which draws a strand along every lock
-      const plain = i === 1 ? C.hairLit : C.hair;
-      m.tri(a[i], b[i], b[i + 1], on && j < shine[1] ? C.hairShine : plain, 180);
-      m.tri(a[i], b[i + 1], a[i + 1], on && j > shine[0] + 1 ? C.hairShine : plain, 180);
+      m.tri(a[i], b[i], b[i + 1], on && j < shine[1] ? C.hairShine : C.hair, 180);
+      m.tri(a[i], b[i + 1], a[i + 1], on && j > shine[0] + 1 ? C.hairShine : C.hair, 180);
     }
   m.warp((p) => {
     const t = p[1] / 40;
@@ -131,81 +128,73 @@ const down = (y0: number, y1: number, lift: readonly [number, number, number]) =
   return [Math.sin(a) * r, h, -6 + Math.cos(a) * r];
 };
 
-export const hair = (): Mesh => {
-  const all = new Mesh();
-  const lay = (m: Mesh, side: 1 | -1): void => void all.add(side > 0 ? m : m.scale(-1, 1, 1));
-  const put = (side: 1 | -1, ...list: Lock[]): void => list.forEach((l) => lay(lock(l), side));
+/** The hair, and by themselves the few strands too thin to throw a shadow. */
+export const hair = (): { locks: Mesh; loose: Mesh } => {
+  const locks = new Mesh();
+  const loose = new Mesh();
+  const lay = (m: Mesh, side: 1 | -1, l: Lock): void => void m.add(side > 0 ? lock(l) : lock(l).scale(-1, 1, 1));
+  const put = (side: 1 | -1, ...all: Lock[]): void => all.forEach((l) => lay(locks, side, l));
 
-  /* cut close: the sideburn, over the ear, behind it, the nape */
+  /* close to the head: before the ear, over it, behind it, the nape */
   for (const side of [1, -1] as const)
     put(
       side,
-      { path: down(48, -23, [2, 2.6, 0.6]), from: 59, to: 74, tip: 67, thick: 3.6, sway: 0.6, puff: 0.2, belly: 0.8, rings: 5 },
-      { path: down(62, 5, [2, 5, 2]), from: 68, to: 92, tip: side > 0 ? 88 : 83, thick: 7, sway: 2, puff: 0, rings: 5 },
-      { path: down(62, 0, [2, 5.5, 2]), from: 88, to: 114, tip: side > 0 ? 108 : 104, thick: 7, sway: 2, puff: 0, rings: 5 },
-      { path: down(44, -40, [2, 6, 0.8]), from: 110, to: 134, tip: side > 0 ? 130 : 132, thick: 7, sway: 2.5, puff: 0.8, rings: 6 },
-      { path: down(36, -66, [2, 8, 0.6]), from: 126, to: 152, tip: side > 0 ? 144 : 140, thick: 8, sway: 2.5, puff: 0.8, rings: 6 },
+      { path: down(62, -19, [1, 5, 1]), from: 56, to: 73, tip: 69, thick: 6, sway: 1.5, puff: 0.5, rings: 6 },
+      { path: down(66, 3, [2, 7, 4]), from: 68, to: 92, tip: side > 0 ? 90 : 84, thick: 9, sway: 2, puff: 0, rings: 5 },
+      { path: down(64, -16, [2, 8, 3]), from: 88, to: 114, tip: side > 0 ? 114 : 108, thick: 9, sway: 2, puff: 0, rings: 5 },
+      { path: down(44, -50, [2, 9, 2]), from: 110, to: 134, tip: side > 0 ? 120 : 126, thick: 10, sway: 2.5, puff: 1, rings: 6 },
+      { path: down(36, -74, [2, 12, 1.5]), from: 130, to: 156, tip: side > 0 ? 148 : 142, thick: 10, sway: 2.5, puff: 1, rings: 6 },
     );
-  put(1, { path: down(30, -62, [2, 9, 0.6]), from: 148, to: 180, tip: 168, thick: 8, sway: 2.5, puff: 0.8, rings: 6 });
-  put(-1, { path: down(30, -70, [2, 9, 0.6]), from: 150, to: 182, tip: 164, thick: 8, sway: 2.5, puff: 0.8, phase: 0.3, rings: 6 });
+  put(1, { path: down(30, -66, [2, 12, 1.5]), from: 152, to: 182, tip: 172, thick: 10, sway: 2.5, puff: 1, rings: 6 });
+  put(-1, { path: down(30, -78, [2, 12, 1.5]), from: 154, to: 180, tip: 166, thick: 10, sway: 2.5, puff: 1, phase: 0.3, rings: 6 });
 
-  /* the fall to the left, front to back */
-  const wavy = { sway: 0.2, puff: 2.4, turns: 2.3, thick: 12, belly: 0.6, rings: 16 };
+  /* the fall to the left, front to back, and what crosses over it */
   put(
     1,
-    { ...wavy, from: -0.5, to: 0.35, tip: -0.2, phase: 0.55, long: 0.98 },
-    { ...wavy, from: 0.2, to: 1.15, tip: 0.75, phase: 0.66, long: 1.02, shine: [3, 8] },
-    { ...wavy, from: 1, to: 2.1, tip: 1.5, phase: 0.78, long: 0.97 },
-    { ...wavy, from: 1.95, to: 3, tip: 2.65, phase: 0.9, shine: [4, 8] },
-    { ...wavy, from: 2.8, to: 4, tip: 3.35, phase: 1.02, long: 0.98 },
-    { ...wavy, from: 3.8, to: 4.95, tip: 4.6, phase: 1.14, shine: [3, 7] },
-    { ...wavy, from: 4.75, to: 5.95, tip: 5.3, phase: 1.26, long: 0.95 },
-    { ...wavy, from: 5.75, to: 7, tip: 6.6, phase: 1.38, long: 0.9 },
-    { ...wavy, from: 6.8, to: 8.5, tip: 7.6, phase: 1.5, long: 0.88 },
+    { from: -0.35, to: 0.75, tip: 0.2, phase: 0.55, rings: 19, shine: [3, 9] },
+    { from: 0.65, to: 1.35, tip: 1.15, phase: 0.62, rings: 17 },
+    { from: 1.25, to: 2.65, tip: 1.85, phase: 0.7, long: 0.95, shine: [3, 7] },
+    { from: 2.55, to: 3.25, tip: 3.15, phase: 0.8, long: 1.03 },
+    { from: 3.15, to: 4.65, tip: 3.8, phase: 0.86, shine: [3, 8] },
+    { from: 4.55, to: 5.25, tip: 5.2, phase: 0.92, long: 0.96 },
+    { from: 5.15, to: 6.6, tip: 5.9, phase: 1, shine: [4, 8] },
+    { from: 6.5, to: 7.3, tip: 7.1, phase: 1.05, long: 0.97 },
+    { from: 7.2, to: 8.5, tip: 7.8, phase: 1.12 },
+    { from: 1.35, to: 1.9, tip: 2.7, thick: 9, lift: 7, phase: 0.72, long: 0.9, rings: 10 },
+    { from: 3.4, to: 4, tip: 5, thick: 9, lift: 8, phase: 0.88, long: 0.92, rings: 10 },
+    { from: 5.4, to: 6, tip: 6.9, thick: 9, lift: 8, phase: 1.02, long: 0.9, rings: 10 },
   );
   /* and to the right */
   put(
     -1,
-    { ...wavy, from: -0.5, to: 0.45, tip: -0.05, phase: 0.6, long: 1.01, shine: [3, 8] },
-    { ...wavy, from: 0.3, to: 1.35, tip: 1, phase: 0.72, long: 0.97 },
-    { ...wavy, from: 1.2, to: 2.25, tip: 1.65, phase: 0.84, long: 1.02, shine: [4, 8] },
-    { ...wavy, from: 2.05, to: 3.3, tip: 2.95, phase: 0.96, long: 0.97 },
-    { ...wavy, from: 3.1, to: 4.2, tip: 3.6, phase: 1.08 },
-    { ...wavy, from: 4, to: 5.3, tip: 4.9, phase: 1.2, long: 0.96, shine: [3, 7] },
-    { ...wavy, from: 5.1, to: 6.3, tip: 5.7, phase: 1.32, long: 0.92 },
-    { ...wavy, from: 6.1, to: 7.9, tip: 7.1, phase: 1.44, long: 0.88 },
+    { from: -0.3, to: 0.9, tip: 0.35, phase: 0.6, long: 0.97, rings: 19, shine: [3, 9] },
+    { from: 0.8, to: 1.95, tip: 1.6, phase: 0.7, rings: 17, shine: [4, 9] },
+    { from: 1.85, to: 2.6, tip: 2.2, phase: 0.76, long: 1.02 },
+    { from: 2.5, to: 3.95, tip: 3.45, phase: 0.83, long: 0.95, shine: [3, 7] },
+    { from: 3.85, to: 4.5, tip: 4.1, phase: 0.9 },
+    { from: 4.4, to: 5.85, tip: 5.4, phase: 0.96, long: 0.96, shine: [4, 8] },
+    { from: 5.75, to: 6.5, tip: 6.1, phase: 1.04 },
+    { from: 6.4, to: 7.6, tip: 7.2, phase: 1.1, long: 0.97, shine: [4, 8] },
+    { from: 2.65, to: 3.25, tip: 4.1, thick: 9, lift: 7, phase: 0.85, long: 0.9, rings: 10 },
+    { from: 4.6, to: 5.2, tip: 6.1, thick: 9, lift: 8, phase: 0.98, long: 0.93, rings: 10 },
+    { from: 6.6, to: 7.15, tip: 7.9, thick: 9, lift: 8, phase: 1.12, long: 0.88, rings: 10 },
   );
-  /* narrower ones lying in the hollows between them, which break the long lines */
-  const between = { thick: 8, lift: 3, sway: 0.24, puff: 1.8, turns: 2, belly: 0.45, rings: 12 };
-  put(
-    1,
-    { ...between, from: 0.05, to: 0.5, tip: 0.7, phase: 0.3, long: 0.86 },
-    { ...between, from: 1.7, to: 2.2, tip: 1.6, phase: 0.5, long: 0.88 },
-    { ...between, from: 3.5, to: 4, tip: 4.4, phase: 0.4, long: 0.84 },
-    { ...between, from: 5.5, to: 6, tip: 5.4, phase: 0.6, long: 0.84 },
-  );
-  put(
-    -1,
-    { ...between, from: 0.95, to: 1.4, tip: 0.75, phase: 0.45, long: 0.88 },
-    { ...between, from: 2.8, to: 3.3, tip: 3.6, phase: 0.35, long: 0.84 },
-    { ...between, from: 4.8, to: 5.3, tip: 4.7, phase: 0.55, long: 0.86 },
-  );
-  /* a thin strand along the inner edge of each curtain */
-  const strand = { thick: 5, sway: 0.16, puff: 1.5, turns: 1.7, belly: 0.3, rings: 12 };
-  lay(lock({ ...strand, from: -0.62, to: -0.34, tip: -0.75, phase: 0.5, long: 0.84 }), 1);
-  lay(lock({ ...strand, from: -0.64, to: -0.36, tip: -0.9, phase: 0.42, long: 0.92 }), -1);
-  return all.outline(0.9);
+  /* two that have slipped out over the forehead */
+  lay(loose, 1, { from: -0.42, to: -0.1, tip: -0.62, thick: 5, sway: 0.16, puff: 2, turns: 1.6, phase: 0.5, long: 0.8, belly: 0.3, rings: 12 });
+  lay(loose, -1, { from: -0.45, to: -0.08, tip: -0.98, thick: 5, sway: 0.18, puff: 2, turns: 1.7, phase: 0.42, long: 0.88, belly: 0.3, rings: 13 });
+
+  /* a few that will not lie down */
+  const tuft = (at: number, side: 1 | -1, from: number, tip: number, start: number, end: number, rise: number): void =>
+    lay(loose, side, { path: (s, t) => mad(v(), flow(s, start + (end - start) * t), norm(v(), sub(v(), flow(s, start + (end - start) * t), HEART)), rise * t * t), from, to: from + at, tip, thick: 7, lift: 6, sway: 0.08, puff: 1.5, turns: 1, phase: 0.1, belly: 0.35, rings: 6 });
+  tuft(0.45, 1, 6.2, 6.9, 0.12, 0.5, 11);
+  tuft(0.4, -1, 5.2, 5.9, 0.1, 0.46, 11);
+  tuft(0.4, 1, 4.1, 3.5, 0.42, 0.86, 9);
+  tuft(0.4, -1, 3.3, 4, 0.46, 0.9, 9);
+  tuft(0.45, -1, 7.3, 8.1, 0.2, 0.62, 13);
+  return { locks: locks.outline(0.9), loose: loose.outline(0.9) };
 };
 
-/** Lower edge of the hair by how far forward it is: back of the head, over the ear, the sideburn, temple, forehead. */
-const EDGE = curve([[-80, -60], [-44, -50], [-33, 0], [-26, 4], [1, 4], [6, -23], [23, -26], [28, 8], [36, 30], [60, 62], [74, 72], [96, 80]]);
-/** Half as wide as the bare line of the part, which closes toward the crown. */
-const part = (z: number): number => 3.4 * step(-46, -12, z) - 1;
+/** Lower edge of the hair by how far forward it is: nape, over the ear, the strip before the ear, temple, forehead. */
+const EDGE = curve([[-80, -52], [-44, -46], [-33, 10], [-26, 22], [4, 22], [9, -12], [21, -15], [27, 14], [36, 34], [60, 76], [74, 84], [96, 90]]);
 /** Below zero where hair grows, for the colour of the scalp. */
-export const scalp = (x: number, y: number, z: number): number => Math.max(EDGE(z) + 12 * Math.exp(-((x / 24) ** 2)) * step(58, 72, z) - y, y > 60 ? part(z) - Math.abs(x) : -1);
-/** The same on the neck, by degrees round from the front. */
-const LOW = curve([[96, -10], [112, -40], [126, -66], [144, -75], [162, -73], [180, -69]]);
-export const nape = (x: number, y: number, z: number): number => {
-  const { mid, deep, wide } = NECK(y);
-  return LOW(Math.abs((Math.atan2(x / wide, (z - mid) / deep) * 180) / Math.PI)) - y;
-};
+export const scalp = (_: number, y: number, z: number): number => EDGE(z) - y;
