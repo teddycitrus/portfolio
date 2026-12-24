@@ -240,7 +240,8 @@ Limits and fallbacks:
 |---|---|---|
 | Look round | drag; A, D or the left and right arrow keys turn | drag |
 | Go somewhere | click it, its name or the menu | tap it, its name or the menu |
-| Next and previous stop | wheel, Page Down, Page Up | the links in the panel |
+| Next and previous in the same group | the links at the foot of the panel | the links at the foot of the panel |
+| Next and previous of all | wheel, Page Down, Page Up | |
 | Fly and walk | W and S or the up and down arrow keys, Q and E sideways, a click on the ground | two fingers, apart or together; a tap on the ground |
 | Up and down | Space, which also jumps and takes off, and C | a tap on the sky |
 | Back to the view of everything | the name at the top, Esc or the cross; on the ground Esc and the cross first close the panel | the name at the top, or the cross when not on the ground |

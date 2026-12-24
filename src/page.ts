@@ -2,6 +2,8 @@
 // All the words are in the document from the start, on the sheet. The panel shows a copy of the part that belongs to
 // the stop the visitor is at.
 
+import { placeOf } from './layout.ts';
+
 export interface Spot {
   id: string;
   /** the place it belongs to; its own id for a place */
@@ -39,6 +41,9 @@ export const createPage = (on: On) => {
   // in the order of the menu; on the sheet itself they stand in two columns
   const places: Spot[] = [...nav.querySelectorAll<HTMLAnchorElement>(':scope > ol > li > a')].map((a) => ({ id: a.hash.slice(1), place: a.hash.slice(1), label: a.textContent }));
   const stops: Spot[] = places.flatMap((p) => [...get(p.id).querySelectorAll('article')].map((a) => ({ id: a.id, place: p.id, label: a.dataset.label! })));
+  /** The stops that stand together with this one: those of its place, and Tempo with the projects that go round it. */
+  const group = (s: Spot): Spot[] => stops.filter((o) => String(middle(o)) === String(middle(s)));
+  const middle = (s: Spot): readonly number[] => placeOf(s.place).pos;
   const known = new Map([...places, ...stops].map((s) => [s.id, s]));
   let shown: string | null = null;
   let said: string | null = null;
@@ -194,15 +199,18 @@ export const createPage = (on: On) => {
         get('leaf').replaceChildren(copy);
         panel.scrollTop = 0;
         if (copy.querySelector('.video')) greet();
-        const i = stops.findIndex((s) => s.id === id);
-        for (const [a, s] of [[prev, stops[i - 1]], [next, stops[i + 1]]] as const) {
+        // the links at its foot stay among what stands together
+        const own = known.get(id)!;
+        const all = group(own);
+        const i = all.indexOf(own);
+        for (const [a, s] of [[prev, all[i - 1]], [next, all[i + 1]]] as const) {
           a.hidden = !s;
           if (!s) continue;
           a.href = `#${s.id}`;
           a.textContent = s.label;
         }
         panel.dataset.stop = id;
-        panel.dataset.place = known.get(id)!.place;
+        panel.dataset.place = own.place;
       }
       shown = id;
     }

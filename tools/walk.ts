@@ -520,6 +520,11 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('the place is marked', await p.eval("document.querySelector('#nav a[href=\"#about\"]').hasAttribute('aria-current')"));
     is('the heading has the focus', await p.eval("document.activeElement.matches('#panel h3')"));
     is('names in the world are away', (await p.eval("document.querySelectorAll('#tags .on').length")) === 0);
+    // the links at the foot of the panel stay among what stands together
+    const groups = [['about-hello', 'about-education', 'about-focus'], ['job-tempo', 'proj-iris', 'proj-eureka', 'proj-bastion', 'proj-shieldclaw'], ['award-hackcanada', 'award-htv', 'award-ccc', 'award-peo'], ['contact-links']];
+    const foot: string[][] = await p.eval(`(() => { const all = ${JSON.stringify(groups.flat())}.map((id) => (site.page.show(id), [...document.querySelectorAll('#next a')].map((a) => (a.getClientRects().length ? a.hash.slice(1) : '')))); site.page.show('about-hello'); return all; })()`);
+    is('the arrows never lead out of a group', String(foot) === String(groups.flatMap((g) => g.map((_, i) => [g[i - 1] ?? '', g[i + 1] ?? '']))), foot);
+    is('and everything is in one', (await p.eval("document.querySelectorAll('#page article').length")) === foot.length);
     await click(p, '#next [rel=next]');
     is('next goes on', await until(p, open('about-education')));
     await p.key('keyDown', 'Escape', 'Escape', 27);
