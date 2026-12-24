@@ -56,7 +56,7 @@ const LEAN = '(({ quat: [x, y, z, w] }) => 2 * (x * y + z * w))(site.cam)';
 const ROOM = "Math.min(...site.stage.hulls.map((h) => { const d = site.flight.pos.map((x, i) => x - h.pos[i]), r = Math.hypot(...d); return r - (r < h.top + 2 ? h.ground(d.map((x) => x / r)) : h.top); }))";
 /** On the ground of About: how high the eyes are over it, and the free room round the visitor. */
 const [EYES, FREE] = ['site.flight.pos[1] - site.stage.lands[0].floor(site.flight.pos[0], site.flight.pos[2])', 'site.stage.lands[0].room(site.flight.pos[0], site.flight.pos[2])'];
-/** How straight John looks at the visitor (1 is straight in the eye), how high the right hand and the ball are, and where to click. */
+/** How straight John looks at the visitor (1 is straight in the eye), how many degrees the head is turned to the side, how high the right hand and the ball are, and where to click. */
 const JOHN = `(() => {
   const [john, ball] = site.stage.r.figure.items, m = john.model;
   const follow = (n, p, w) => [0, 1, 2].map((r) => p.reduce((s, x, i) => s + john.bones[n * 12 + r * 4 + i] * x, john.bones[n * 12 + r * 4 + 3] * w));
@@ -64,6 +64,7 @@ const JOHN = `(() => {
   const eye = world(follow(28, [0.032, 1.705, 0.083], 1), 1), look = world(follow(28, [0, 0, 1], 0), 0), you = site.cam.pos.map((x, i) => x - eye[i]);
   return {
     look: look.reduce((s, x, i) => s + x * you[i], 0) / Math.hypot(...you),
+    turn: (Math.atan2(-john.bones[4 * 12 + 8], john.bones[4 * 12]) * 180) / Math.PI,
     hand: world(follow(15, [-0.48, 1.006, 0.045], 1), 1)[1] - m[13],
     ball: ball.model[13] - m[13],
     at: site.stage.r.project([0, 0, 0], world([0, 1.2, 0], 1)),
@@ -358,8 +359,9 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     // further off than where John looks up
     await p.eval("(() => { const { pos, dir } = site.stage.stops.find((s) => s.id === 'about-hello'), [x, z] = [pos[0] - dir[0] * 18, pos[2] - dir[2] * 18]; site.flight.place([x, site.stage.lands[0].floor(x, z) + 1.75, z], dir, true); })()");
     await sleep(300);
-    const ball = await range(p, `${JOHN}.ball`, 1500);
+    const [ball, turn] = await Promise.all([range(p, `${JOHN}.ball`, 5000), range(p, `${JOHN}.turn`, 5000)]);
     is('John passes the ball straight up', ball[0] > 1 && ball[1] > 2.5 && ball[1] < 3.5, ball);
+    is('and only nods after it', turn[1] - turn[0] < 5, turn);
     await click(p, '#nav a[href="#about"]');
     await until(p, open('about-hello'));
     is('looks up when someone comes', await until(p, `${JOHN}.look > 0.985`, 6000), await p.eval(`${JOHN}.look`));

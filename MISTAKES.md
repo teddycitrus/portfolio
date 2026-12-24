@@ -10,6 +10,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Rows of key hints over the scene.** Rule: one short hint at a time, gone once used.
 - **Filling the surface.** Crystals, mushrooms, jellies, deer, rings on the ground and floating polygons competed with the monuments. Rule: one landmark per idea, empty ground around it.
 - **Bodies with nothing to read.** A whale, drifting rocks and a ringed giant as a frame for the projects. Visitors flew there and found nothing, and the giant took the middle of the picture. Rule: every body holds a part of the portfolio or goes, and the work is in the middle.
+- **Another icon in place of the JM monogram.** The rebuild put a ringed planet there, and the initials were missed. Rule: the icon is the monogram with its orbit.
 - **Drums, shakers and busy melodies.** Called annoying. Rule: slow pads, soft tones, no percussion.
 - **Looping noise (hyperspace roar, wind).** Heard as waves crashing, and once kept looping after a bug. Rule: noise only inside short sounds that end by themselves.
 - **Loud ship drone.** Rule: nothing sustained under the music.
@@ -95,6 +96,10 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Single flat faces on a smooth shape.** A fold on every side of a triangle made it flat, and John had bright specks beside the mouth. Rule: skin and cloth never fall back to flat shading.
 - **The usual grid for a face.** Points rounded to the step that suits a house moved lips and lids. Rule: `step: 0.0001` for whatever is seen from an arm's length.
 - **Judging a figure by its parts.** Head, body and arms were each right alone, and then the ball stood 8 cm deep in the jacket. Rule: look at every moment of the movement with everything in place.
+- **A likeness from side views and by feel.** The head was called too wide: the hair stood out 99 mm to each side where a photograph says 80, the ears sat 17 mm too high and the glasses were the wrong kind. Rule: bring photograph and render to the same distance between the eyes, put them side by side and measure before modelling.
+- **Round locks with many waves.** Hair became ropes. Rule: broad flat locks with a small wave, a shorter layer across them, a few curls, and two tones along each lock.
+- **Shade of the fringe by casting rays.** Light came through between the curls as loose triangles on the forehead. Rule: paint one edge.
+- **A head aimed at what is right above it.** Left and right mean nothing there: a ball 7 cm off the middle turned John's head by up to 69 degrees on every pass. Rule: the head nods after it and the eyes do the rest, and a movement is measured over many rounds before it is called done.
 - **Dark ink on dark cloth.** The folds vanished. Rule: light seams on dark things.
 - **Loose edge ink on sculpted rock.** Every fold drew its own dash and rock looked like scratched glass. Rule: join folds into strokes, drop the short ones, taper the ends (`ink({ min, taper, round })`).
 - **An even grid for planet ground.** Coarse next to a landmark, wasteful elsewhere. Rule: split triangles by the error they leave (`ground` in `tools/bake/terrain.ts`).

@@ -62,13 +62,15 @@ export const C = {
   mast: 0x7a839b,
 
   // john: skin, black hair, open brown hoodie with a woolly lining, white tee, black cargos
-  skin: 0xc48a61,
-  skinDeep: 0xa1684a,
-  lips: 0xab6a54,
+  skin: 0xc9906a,
+  skinDeep: 0xa56c50,
+  lips: 0xba7363,
+  lipsDeep: 0x9d5a4e,
   brow: 0x2a2233,
-  eyeWhite: 0xf4ece0,
-  iris: 0x3a2520,
+  eyeWhite: 0xeee3d6,
+  iris: 0x2e1c19,
   hair: 0x2b2536,
+  hairLit: 0x373045,
   hairShine: 0x4d4760,
   hoodie: 0x4c2b19,
   hoodieDeep: 0x3a2115,
@@ -78,7 +80,8 @@ export const C = {
   cargoSeam: 0x4d4a62,
   shoe: 0xf2ebdf,
   sole: 0xd9cdbb,
-  frame: 0x26213a,
+  frame: 0x272a40,
+  frameLit: 0x4b5070,
 
   // the visitor's spacesuit
   suit: 0xf5ead4,

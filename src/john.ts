@@ -308,13 +308,18 @@ export const createJohn = (body: Item, ball: Item): John => {
     you += ((act === 'stand' || (act === 'catch' && since > 0) ? (near < GONE && Math.abs(side) < 125 * DEG ? 1 : 0) : 0) - you) * ease(dt, 0.12);
     // from between the eyes, in the axes of the chest
     add(a, now.at[BONE.neck], rotate(a, set(a, 0, 0.19, 0.1), now.turn[BONE.chest]));
-    unrotate(d, sub(d, mix(d, held, eyes, you), a), now.turn[BONE.chest]);
-    const left = Math.atan2(d[0], d[2]);
-    const down = -Math.atan2(d[1], Math.hypot(d[0], d[2]));
+    // The ball goes up over the forehead, where a hand's breadth to the side is a quarter of a turn round the neck. So the head
+    // only nods after it, and the eyes do the rest.
+    unrotate(d, sub(d, held, a), now.turn[BONE.chest]);
+    const across = Math.asin(clamp(d[0] / Math.max(0.1, Math.hypot(d[0], d[1], d[2])), -1, 1));
+    const ballDown = -Math.atan2(d[1], d[2]);
+    unrotate(d, sub(d, eyes, a), now.turn[BONE.chest]);
+    const left = lerp(0, Math.atan2(d[0], d[2]), you);
+    const down = lerp(ballDown, -Math.atan2(d[1], Math.hypot(d[0], d[2])), you);
     const lag = calm ? 1e-3 : lerp(0.075, 0.13, you);
     const headLeft = follow(0, clamp(left * 0.86, -72 * DEG, 72 * DEG), lag, dt);
     const headDown = follow(2, clamp(down * 0.72, -46 * DEG, 30 * DEG), lag, dt);
-    const eyeLeft = follow(4, clamp(left - headLeft, -26 * DEG, 26 * DEG), 0.02, dt) / DEG;
+    const eyeLeft = follow(4, clamp(lerp(across, left, you) - headLeft, -26 * DEG, 26 * DEG), 0.02, dt) / DEG;
     const eyeDown = follow(6, clamp(down - headDown, -20 * DEG, 20 * DEG), 0.02, dt) / DEG;
     bend(BONE.neck, (headDown * 0.4) / DEG, (headLeft * 0.4) / DEG, 0);
     bend(BONE.head, (headDown * 0.6) / DEG, (headLeft * 0.6) / DEG, 3 * you);

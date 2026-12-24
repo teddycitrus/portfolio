@@ -23,6 +23,7 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 - The visitor turns the view, nothing else does. It leans only while it turns, and with reduced motion it neither leans nor bobs and John stands still.
 - Feedback is often dictated. Check odd nouns against the names in `src/content.json` before building anything.
 - John was modelled after private photographs. They are not in the repository and stay out of it.
+- The icon is the JM monogram with its orbit, in every size in `public/`. `planet.svg` belongs to the 404 page.
 - Music is slow and soft: no drums, no noise beds, no sustained drone.
 - A drawing pass sets all the state it depends on, and never counts on what the one before left behind.
 - Shaders must be safe on Metal: never `pow()` a base that can be negative, never `normalize()` a vector that can be zero, never `atan(0, 0)`, no unrolled noise loops.
