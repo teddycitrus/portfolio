@@ -108,8 +108,8 @@ export const PLACES: readonly Place[] = [
     level: 0.063,
     ease: 0.9,
     ebb: 0.5,
-    // the great metronome touches its far left on beat 0 of 4 and its far right on beat 2; between the beats, three
-    // gears turn at their own pace
+    // a slow metronome: low on the left on beat 0 of 4, a fifth higher on the right on beat 2; round it, three gears turn
+    // at their own pace
     play: ({ strike }, { count, gone }) => {
       const soft = 0.062 * (1 - 0.5 * gone);
       if (count % 4 === 0) strike('tine', 52, 0, soft, -0.4);

@@ -1,9 +1,7 @@
 // The score of the site, worked out in the browser from nothing: no audio is ever downloaded.
 //
 // The beat is locked to the page clock: beat n is heard when performance.now() / 1000 reads n * BEAT (1.2 s), so anything
-// on screen can move in time with the music by reading the same clock. The great metronome in `experience` takes four
-// beats (4.8 s) for a full swing: far left, with a soft low note, on beats 0 of 4, and far right, a fifth higher, on
-// beats 2 of 4. In `contact` a signal goes out on every sixth beat.
+// on screen can move in time with the music by reading the same clock. In `contact` a signal goes out on every sixth beat.
 import { createEngine, type Weights } from './engine.ts';
 import { hire, RATE } from './instruments.ts';
 import type { Region, Sfx } from './score.ts';

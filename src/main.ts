@@ -328,7 +328,7 @@ const frame = (now: number): void => {
   look(dt);
   if (flight) dress(dt, now / 1000, flight);
   stage.calm = calm.matches;
-  // moving parts read the page's own clock, as the music does, so the metronome keeps time with it
+  // moving parts read the page's own clock, as the music does, so they keep time with it
   stage.render(cam, vel, smooth(130, 380, way.speed), now / 1000, dt);
   if (!reading) label();
   if ((beat += dt) > 0.1) {

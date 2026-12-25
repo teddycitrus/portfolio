@@ -17,7 +17,7 @@ Read `MISTAKES.md` before trying a new approach or feature, and add to it whenev
 - No runtime dependencies, no image textures, no audio files. A new one needs a measured reason.
 - All words live in `src/content.json`; `tools/page.ts` writes them into the page at build time. No copy in scripts.
 - Nothing is created, compiled or downloaded in flight. Everything is on the graphics card before the first flight. Code that runs for every item of every frame makes no arrays, vectors or closures of its own.
-- Tempo is in the middle, a metronome and nothing else, and the projects go round it. Every body holds something to read, the opening screen offers `explore` and `read` side by side, and when nothing is in view the edge of the screen tells where the nearest thing is.
+- Tempo is in the middle, a round planet with its real logo on it and nothing else, and the projects go round it. Every body holds something to read, the opening screen offers `explore` and `read` side by side, and when nothing is in view the edge of the screen tells where the nearest thing is.
 - Names in the world stay hidden until the pointer is on a world or beside it, one at a time. Touch screens have nothing to point with and show them all.
 - One look: `src/gl/look.ts` holds the constants, `tools/bake/palette.ts` the colours, `tools/bake/GUIDE.md` the modelling rules. A new landmark is modelled on references and looked at from every side.
 - One hint at a time, no captions that repeat a title, nothing that frames the view except the visitor's own hands in the lower corners, which go wherever there is something to read.

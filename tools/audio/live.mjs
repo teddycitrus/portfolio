@@ -209,7 +209,7 @@ const burst = await page.eval(async () => {
 });
 check('an interruption ends with the next touch, quietly', (await state()) === 'running' && burst < 5, `${burst} notes in the first second`);
 
-// after all that, the pendulum: a low note at its far left, every 4.8 s of the page clock, a fifth higher at its far right
+// after all that, the slow beat of Tempo: a low note every 4.8 s of the page clock, a fifth higher half way between
 const swings = await page.eval(async () => {
   await window.wait(6000);
   window.probe.starts.length = 0;
@@ -222,7 +222,7 @@ const swings = await page.eval(async () => {
   return { left: phase(52, 0), right: phase(59, 2.4), other: 1000 * (other - ahead) };
 });
 const off = Math.max(...[...swings.left, ...swings.right].map(Math.abs));
-check('the metronome swings with the page clock', swings.left.length > 3 && swings.right.length > 3 && off < 10, `${swings.left.length} left, ${swings.right.length} right, at most ${off.toFixed(1)} ms off (${swings.other.toFixed(0)} ms by the coarser clock)`);
+check('the slow beat keeps to the page clock', swings.left.length > 3 && swings.right.length > 3 && off < 10, `${swings.left.length} left, ${swings.right.length} right, at most ${off.toFixed(1)} ms off (${swings.other.toFixed(0)} ms by the coarser clock)`);
 
 const contexts = await page.eval(() => window.probe.contexts.length);
 check('only one context was ever made', contexts === 1, String(contexts));

@@ -71,8 +71,8 @@
 An interactive portfolio in first person. Five places float in one continuous space, and each holds one part of the portfolio:
 
 * **About**: a desert planet to walk on, with a house that is also a pipe organ, a Gothic tower, a great telescope, and John passing a volleyball at the net
-* **Experience**: a giant metronome that keeps time with the music
-* **Projects**: four small worlds going round the metronome, each sculpted for one project
+* **Experience**: a banded planet with the logo of Tempo standing out of it
+* **Projects**: four small worlds going round Tempo, each sculpted for one project
 * **Awards**: a cracked geode with a golden relic for every award
 * **Contact**: an ice asteroid with a radio dish, which can be walked on too
 
@@ -269,7 +269,7 @@ Measured with `npm run measure` at 1440x900 and 1.5 pixels per point, on a lapto
 
 | | |
 |---|---|
-| Downloaded before the first click | 476 KB in 5 files |
+| Downloaded before the first click | 487 KB in 5 files |
 | Downloaded after it | two video stills, 24 KB |
 | Opening screen painted | 0.1 s |
 | All five places there | 0.3 s, or 0.6 s in a browser that has just been started |

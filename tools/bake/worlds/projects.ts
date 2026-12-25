@@ -1,4 +1,4 @@
-// Projects: a small world for every one of them. They go round the metronome of the current job on the ring of src/layout.ts.
+// Projects: a small world for every one of them. They go round the planet of the current job on the ring of src/layout.ts.
 import { type Quat, type Vec3, add, cross, norm, qbasis, qmul, sub } from '../../../src/math.ts';
 import { RING, placeOf, ringAt } from '../../../src/layout.ts';
 import type { Ball, Moon, StopView } from '../model.ts';
@@ -48,6 +48,6 @@ const hang = ({ id, size, solid, file }: World): Omit<Moon, 'angle'> => {
   return { id, parts: enlarge(file.parts(), size, turn), reach: 20 * size, solid: 0, shadow: 1024, close: [], stops: { [id]: { pos: there(s.pos), look: there(s.look), up: Y } }, solids };
 };
 
-/** On arrival they stand clear of the metronome and of each other. They keep their heading all the way round. */
+/** On arrival they stand clear of that planet and of each other. They keep their heading all the way round. */
 const FIRST = 135;
 export const moons = (): Moon[] => ROUND.map((w, i) => ({ ...hang(w), angle: FIRST - (i * 360) / ROUND.length }));

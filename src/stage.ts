@@ -67,7 +67,7 @@ export class Stage {
   ready = false;
   stops: StopAt[] = [];
   hulls: Hull[] = [];
-  /** those that hide what is behind them; the metronome is too slim to */
+  /** those that hide what is behind them */
   private walls: Hull[] = [];
   /** where one can walk */
   lands: Land[] = [];
@@ -121,7 +121,7 @@ export class Stage {
       this.stops = head.stops.map((s) => ({ ...s, far: dist(s.pos, s.look), mark: [s.mark[0], s.mark[1], s.mark[2]], wide: s.mark[3] }));
       this.lands = head.lands.map((l) => landOf(l, w.blobs[`floor-${l.id}`], w.blobs[`room-${l.id}`], placeOf(l.id).pos));
       this.hulls = head.hulls.map(({ map, ...h }) => ({ ...h, ground: map ? groundOf(w.blobs[`ground-${h.id}`], map.rows, map.low, map.high) : () => h.radius }));
-      this.walls = this.hulls.filter((h) => h.radius >= THICK && h.place !== 'experience');
+      this.walls = this.hulls.filter((h) => h.radius >= THICK);
       for (const [body, { angle }] of head.bodies.entries()) {
         const stops = this.stops.filter((_, i) => head.stops[i].body === body);
         const hulls = this.hulls.filter((_, i) => head.hulls[i].body === body);
