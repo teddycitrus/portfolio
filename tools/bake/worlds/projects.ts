@@ -5,8 +5,8 @@ import type { Ball, Moon, StopView } from '../model.ts';
 import type { Part } from '../pack.ts';
 import { enlarge, turned } from '../place.ts';
 import * as bastion from './projects/bastion.ts';
-import * as eureka from './projects/eureka.ts';
 import * as iris from './projects/iris.ts';
+import * as kevolution from './projects/kevolution.ts';
 import * as shieldclaw from './projects/shieldclaw.ts';
 
 const Y: Vec3 = [0, 1, 0];
@@ -24,7 +24,7 @@ interface World {
 /** In the order in which they come to the slot, so that the tour turns the ring by a quarter each time. */
 const ROUND: readonly World[] = [
   { id: 'proj-iris', size: 1.4, solid: 16, file: iris },
-  { id: 'proj-eureka', size: 1.4, solid: 17, file: eureka },
+  { id: 'proj-kevolution', size: 1.4, solid: 17, file: kevolution },
   { id: 'proj-bastion', size: 1.4, solid: 16.5, file: bastion },
   { id: 'proj-shieldclaw', size: 1.4, solid: 16, file: shieldclaw },
 ];

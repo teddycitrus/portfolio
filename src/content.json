@@ -142,35 +142,29 @@
           }
         },
         {
-          "id": "proj-eureka",
-          "label": "Eureka",
+          "id": "proj-kevolution",
+          "label": "Kev-olution",
           "kind": "project",
           "content": {
-            "heading": "Eureka",
-            "period": "May 2026",
-            "description": "Maps supplier and logistics exposure onto an interactive globe. It scores breaking news against a company's supplier graph and briefs decision-makers through AI voice agents they can question in plain English.",
+            "heading": "Kev-olution",
+            "period": "Oct 2026",
+            "description": "A harness for long-running AI research loops, where an agent proposes ideas and an automatic score decides which ones survive. Kev, a family of small decision models, cuts the weak ideas before they cost an evaluation and picks a new direction when the search stalls.",
             "highlights": [
-              "News events are scored against each company's supplier graph to flag exposed suppliers.",
-              "Voice agents brief people by phone and answer follow-up questions about their risk.",
-              "Built for EurekaHacks 2026 at Waterloo's Accelerator Centre."
+              "Kev-9B scores every batch of ideas in one call, so weak ones are dropped before any evaluation is spent on them.",
+              "After three cycles with almost no gain, Kev-27B picks a structurally different approach to get the search out of a local optimum.",
+              "On a simulated GPU kernel search it reached the same score with 40% fewer evaluations than the same loop without Kev."
             ],
             "stack": [
-              "Next.js",
               "TypeScript",
-              "Three.js",
-              "Gemini API",
-              "Twilio",
-              "ElevenLabs"
+              "Bun",
+              "Python",
+              "Modal",
+              "Triton"
             ],
-            "videoId": "A2EZWu-5rUs",
             "links": [
               {
-                "label": "Live site",
-                "url": "https://eureka-049.vercel.app"
-              },
-              {
                 "label": "GitHub",
-                "url": "https://github.com/teddycitrus/eureka"
+                "url": "https://github.com/teddycitrus/Kev-olution"
               }
             ]
           }

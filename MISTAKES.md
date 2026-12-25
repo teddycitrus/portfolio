@@ -95,6 +95,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Rocks from imagination.** Flat-topped stacks looked like sawn logs, and props spread evenly round a planet like corks. Rule: model from photographs, group things, leave gaps, one colour per face where bands must stay sharp.
 - **Dunes over the side of the planet.** The edge looked like a peeled potato. Rule: sand on the level top, bare rock down the side.
 - **Things that turn into eyes and tools.** A bell with its clapper level with the rim, a round boss, two craters side by side: all eyes. Equal fingers on a claw: a spanner. A star plan on a ball: a gear. Rule: look at the silhouette from every side before adding detail, and ask what else it could be.
+- **A frame louder than what it holds.** The bands of the double helix were so broad that they hid the rungs, its gate so heavy that it covered the lower half, and plain boxes on it looked like placeholders. Rule: what tells the story gets the room and the contrast; the frame gets thin.
 - **A boat's nose drawn as a roof.** A flat deck with trim beside it read as the gable of a house. Rule: sink the deck below the rail and let the planks meet at the stem.
 - **Single flat faces on a smooth shape.** A fold on every side of a triangle made it flat, and John had bright specks beside the mouth. Rule: skin and cloth never fall back to flat shading.
 - **The usual grid for a face.** Points rounded to the step that suits a house moved lips and lids. Rule: `step: 0.0001` for whatever is seen from an arm's length.

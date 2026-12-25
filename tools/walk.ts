@@ -537,7 +537,7 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     await sleep(900);
     is('to its end and no further', await p.eval(open('proj-iris')), await p.eval('site.docked'));
     await over(120);
-    is('the next push goes on', await until(p, open('proj-eureka')), await p.eval('site.docked'));
+    is('the next push goes on', await until(p, open('proj-kevolution')), await p.eval('site.docked'));
   }],
   crash: [{}, '', async (p) => {
     await arrive(p);
@@ -563,7 +563,7 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     is('the heading has the focus', await p.eval("document.activeElement.matches('#panel h3')"));
     is('names in the world are away', (await p.eval("document.querySelectorAll('#tags .on').length")) === 0);
     // the links at the foot of the panel stay among what stands together
-    const groups = [['about-hello', 'about-education', 'about-focus'], ['job-tempo', 'proj-iris', 'proj-eureka', 'proj-bastion', 'proj-shieldclaw'], ['award-hackcanada', 'award-htv', 'award-ccc', 'award-peo'], ['contact-links']];
+    const groups = [['about-hello', 'about-education', 'about-focus'], ['job-tempo', 'proj-iris', 'proj-kevolution', 'proj-bastion', 'proj-shieldclaw'], ['award-hackcanada', 'award-htv', 'award-ccc', 'award-peo'], ['contact-links']];
     const foot: string[][] = await p.eval(`(() => { const all = ${JSON.stringify(groups.flat())}.map((id) => (site.page.show(id), [...document.querySelectorAll('#next a')].map((a) => (a.getClientRects().length ? a.hash.slice(1) : '')))); site.page.show('about-hello'); return all; })()`);
     is('the arrows never lead out of a group', String(foot) === String(groups.flatMap((g) => g.map((_, i) => [g[i - 1] ?? '', g[i + 1] ?? '']))), foot);
     is('and everything is in one', (await p.eval("document.querySelectorAll('#page article').length")) === foot.length);
@@ -710,12 +710,12 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
       is(`every world is in view at ${width}x${height}`, !out.length, out);
     }
   }],
-  turn: [{}, '#/projects/proj-eureka', async (p) => {
+  turn: [{}, '#/projects/proj-kevolution', async (p) => {
     await arrive(p);
-    is('a wide screen', await until(p, open('proj-eureka')));
+    is('a wide screen', await until(p, open('proj-kevolution')));
     await p.send('Emulation.setDeviceMetricsOverride', { width: 740, height: 360, deviceScaleFactor: 1, mobile: false });
     await sleep(900);
-    const [left] = await spot(p, 'proj-eureka');
+    const [left] = await spot(p, 'proj-kevolution');
     const box = await p.eval("(() => { const b = document.getElementById('panel').getBoundingClientRect(); return [b.left, b.top, b.bottom]; })()");
     is('on a phone on its side the panel stands beside the project, clear of the buttons', left > 60 && left < box[0] - 60 && box[1] > 54 && box[2] < 306, [left, box]);
     await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -723,9 +723,9 @@ const walks: Record<string, [How, string, (p: Page) => Promise<void>]> = {
     const a = await pos(p);
     await p.send('Emulation.setDeviceMetricsOverride', { width: 500, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(500);
-    is('made tall, the visitor stays with the project', await p.eval(open('proj-eureka')));
+    is('made tall, the visitor stays with the project', await p.eval(open('proj-kevolution')));
     is('which has moved', far(a, await pos(p)) > 10, far(a, await pos(p)));
-    const [x, y] = await spot(p, 'proj-eureka');
+    const [x, y] = await spot(p, 'proj-kevolution');
     is('and is in front', x > 100 && x < 400 && y > 60 && y < 480, [x, y]);
   }],
   calm: [{ reduced: true }, '#/awards', async (p) => {
