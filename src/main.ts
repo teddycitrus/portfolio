@@ -467,9 +467,9 @@ const claim = (x: number, y: number, half: number): boolean => {
 const NIGH = 80;
 /** What the pointer is on or beside, as of the last picture. */
 let beside: string | null = null;
-/** Stops that go by their own names from everywhere, the nearest first. */
+/** Stops that go by their own names from everywhere: Tempo, which stays where it is, then the nearest first. */
 const open: StopAt[] = [];
-const nearer = (a: StopAt, b: StopAt): number => dist(a.mark, cam.pos) - dist(b.mark, cam.pos);
+const nearer = (a: StopAt, b: StopAt): number => (a.place === b.place ? dist(a.mark, cam.pos) - dist(b.mark, cam.pos) : a.place === 'experience' ? -1 : 1);
 const label = (): void => {
   if (!stage) return;
   const { r } = stage;
@@ -535,7 +535,7 @@ const ray = (x: number, y: number): Vec3 => {
   const f = Math.tan(cam.fov / 2) / (innerHeight / 2);
   return norm(v3(), rotate(v3(), [(x - centre.x) * f, (centre.y - y) * f, -1], cam.quat));
 };
-/** What is under a point of the screen: a landmark of the place the visitor is at, the station, a project, or a place from afar. */
+/** What is under a point of the screen: a landmark of the place the visitor is at, Tempo, a project, or a place from afar. */
 const pick = (x: number, y: number): string | null => {
   if (!stage?.ready || state !== 'fly') return null;
   const d = ray(x, y);

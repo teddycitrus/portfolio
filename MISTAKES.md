@@ -9,6 +9,7 @@ Read the part that fits before trying a new approach or feature. Add an entry wh
 - **Boxed or ticking loading bars.** Rejected twice. Rule: no progress furniture; load fast enough not to need it.
 - **Rows of key hints over the scene.** Rule: one short hint at a time, gone once used.
 - **Filling the surface.** Crystals, mushrooms, jellies, deer, rings on the ground and floating polygons competed with the monuments. Rule: one landmark per idea, empty ground around it.
+- **A dockyard round the metronome.** A ring with cranes, lamps and half a ship, called random stuff attached to it. Rule: what stands for a stop is one clear thing; nothing hangs on it that says nothing.
 - **Bodies with nothing to read.** A whale, drifting rocks and a ringed giant as a frame for the projects. Visitors flew there and found nothing, and the giant took the middle of the picture. Rule: every body holds a part of the portfolio or goes, and the work is in the middle.
 - **Another icon in place of the JM monogram.** The rebuild put a ringed planet there, and the initials were missed. Rule: the icon is the monogram with its orbit.
 - **Drums, shakers and busy melodies.** Called annoying. Rule: slow pads, soft tones, no percussion.

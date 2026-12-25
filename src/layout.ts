@@ -34,8 +34,8 @@ export const SUN: Vec3 = [-900, 500, 700];
 
 /**
  * The visitor comes in at the origin, looking down -Z, and sees all of it at once: every body there is holds something to
- * read and turns its good side this way. The work is in the middle: the station of the current job, with the projects
- * going round it. Up is +Y everywhere.
+ * read and turns its good side this way. The work is in the middle: the metronome of the current job, with the
+ * projects going round it. Up is +Y everywhere.
  */
 export const PLACES: readonly Place[] = [
   { id: 'about', pos: [-215, -112, -330], tall: [-78, -142, -285], radius: 58, top: 72, air: { low: hex(0xfad0a5), mid: hex(0x93cbbe), top: hex(0x3e8d93), haze: 0.011, height: 34 }, rim: [0.99, 0.82, 0.66, 0.85] },
@@ -46,7 +46,7 @@ export const PLACES: readonly Place[] = [
 ];
 
 /**
- * The projects go round the station. `dip` is how far their ring leans toward the visitor, `period` the seconds of a
+ * The projects go round the metronome. `dip` is how far their ring leans toward the visitor, `period` the seconds of a
  * round, and `slot` the spot where a world waits while someone visits it. Degrees count from the right by the near side
  * to the left.
  */

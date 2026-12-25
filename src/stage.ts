@@ -67,7 +67,7 @@ export class Stage {
   ready = false;
   stops: StopAt[] = [];
   hulls: Hull[] = [];
-  /** those that hide what is behind them; one can look through the station */
+  /** those that hide what is behind them; the metronome is too slim to */
   private walls: Hull[] = [];
   /** where one can walk */
   lands: Land[] = [];

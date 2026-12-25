@@ -1,16 +1,18 @@
-// The landmark: a Maelzel metronome twenty units tall on a round stage, the yard's heartbeat. The stage is y = 0, the
-// open front faces +Z. The rod and its weight are a part of their own, so they can swing.
+// The landmark: a Maelzel metronome twenty units tall. It stands on y = 0, the open front faces +Z. The rod and its
+// weight are a part of their own, so they can swing.
 import { type Quat, type Vec3, DEG, qaxis } from '../../../../src/math.ts';
 import { type Color, Mesh } from '../../mesh.ts';
 import type { StopView } from '../../model.ts';
 import type { Motion } from '../../../../src/gl/world.ts';
 import type { Part } from '../../pack.ts';
 import { C } from '../../palette.ts';
-import { type Vec2, box, circle, drum, extrude, lathe, rect, rounded, shift, torus } from '../../shapes.ts';
+import { type Vec2, box, circle, drum, extrude, lathe, rect, rounded, shift } from '../../shapes.ts';
 
 /** The case stands on its plinth at BASE and loses TAPER of its half width per unit of height, up to the cap at TOP. */
 const BASE = 2.7;
 const TOP = 18.4;
+/** Height of the middle of all of it. */
+export const MIDDLE = (TOP + 1.85) / 2;
 const WIDE = 5.2;
 const TAPER = 0.227;
 const LEAN = Math.atan(TAPER) / DEG;
@@ -155,32 +157,9 @@ export const pendulum = (): Mesh => {
 export const BEAT: Motion = { kind: 'swing', axis: [0, 0, 1], degrees: 22, period: 4.8, phase: 0.25 };
 export const PENDULUM: { pos: Vec3; quat: Quat } = { pos: spot(0, PIVOT.v, PIVOT.out), quat: qaxis([0, 0, 0, 1] as Quat, [1, 0, 0], -LEAN * DEG) };
 
-/** Middle of the ball joint below the stage; the ring turns about it. */
-export const JOINT = -6.2;
-
-/** Round stage on a turned bowl, down to the ball that carries the spokes of the ring. */
-export const stage = (): Mesh => {
-  const m = lathe(
-    [[1.2, -4.2], [1.9, -4.1], [2.1, -3.8], [1.9, -3.5], [2.7, -3.2], [4.6, -2.75], [6.7, -2.05], [8.3, -1.2], [9.0, -0.7], [9.7, -0.7], [10.1, -0.5], [10.1, -0.1], [9.9, 0], [9.0, 0], [8.7, 0], [0, 0]],
-    44,
-    [C.bone, C.bone, C.bone, C.jade, C.jade, C.jade, C.jade, C.deepTeal, C.mint, C.mint, C.mint, C.mint, C.mintPale, C.jade, C.mintPale],
-    { smooth: 40 },
-  ).ink({ angle: 45, w: 0.75, colors: true, where: (p) => p[1] > -3.4 || p[1] < -4 });
-  const bowl: Vec2[] = [[2.7, -3.2], [4.6, -2.75], [6.7, -2.05], [8.3, -1.2]];
-  const pane = lathe([[0, 0], [0.24, 0]], 9, C.lampPale).glow(1).outline(0).ink({ w: 0.5 });
-  for (let i = 0; i < 10; i += 1) {
-    const a = i * 36 * DEG;
-    m.line(bowl.map(([r, y]): Vec3 => [Math.sin(a) * r, y - 0.012, Math.cos(a) * r]), { w: 0.5, taper: 0.2 });
-    m.add(pane.clone().turnX(-28).move(0, -1.68, 7.48).turnY(i * 36 + 18));
-  }
-  const joint = lathe([...Array.from({ length: 11 }, (_, i): Vec2 => [i ? Math.cos((-90 + i * 14) * DEG) * 2.3 : 0, JOINT + Math.sin((-90 + i * 14) * DEG) * 2.3]), [1.2, -4.2]], 22, C.steel, { smooth: 60 });
-  const finial = lathe([[0, -10.4], [0.3, -10.3], [0.5, -9.8], [0.35, -9.4], [0.85, -9.1], [1.0, -8.75], [0.8, -8.3]], 14, [C.orange, C.orange, C.orange, C.bone, C.bone, C.bone], { smooth: 50 }).ink({ angle: 50, w: 0.6, colors: true });
-  return m.add(joint, torus(2.3, 0.15, 26, 5, C.burnt).move(0, JOINT, 0), finial);
-};
-
 export const parts = (): Part[] => [
-  { name: 'dock-metronome', mesh: metronome().add(stage()) },
-  { name: 'dock-pendulum', mesh: pendulum(), ...PENDULUM, motion: BEAT },
+  { name: 'metronome', mesh: metronome() },
+  { name: 'pendulum', mesh: pendulum(), ...PENDULUM, motion: BEAT },
 ];
 export const space = true;
 export const stop: StopView = { pos: [9.5, 10, 31], look: [0, 9.4, 0], up: [0, 1, 0] };
